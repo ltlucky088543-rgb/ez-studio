@@ -1,0 +1,7 @@
+# My first EZ program
+# Lines that start with # are notes for humans. EZ skips them.
+
+say "Hello, world!"
+
+name = "Sam"
+say "Nice to meet you, {name}!"

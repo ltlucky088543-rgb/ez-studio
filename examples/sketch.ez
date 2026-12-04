@@ -1,0 +1,25 @@
+# Draw with the arrow keys. Press space to erase your drawing.
+# Click the stage first so it can hear your keys.
+
+say "Use the arrow keys to draw!" for 2 seconds
+pen color "purple"
+pen size 4
+pen down
+
+forever {
+    if key_pressed("up") {
+        move up 4
+    }
+    if key_pressed("down") {
+        move down 4
+    }
+    if key_pressed("left") {
+        move left 4
+    }
+    if key_pressed("right") {
+        move right 4
+    }
+    if key_pressed("space") {
+        erase all
+    }
+}

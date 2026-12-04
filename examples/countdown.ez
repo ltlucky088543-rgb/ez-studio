@@ -1,0 +1,20 @@
+# Count down from 10, then blast off.
+
+for n from 10 to 1 {
+    say n
+    wait 0.2
+}
+say "Liftoff!"
+
+# repeat does something a set number of times
+repeat 3 times {
+    say "Hip hip hooray!"
+}
+
+# "ha" * 3 repeats text
+say "ha" * 3
+
+# draw a little triangle
+for row from 1 to 5 {
+    say "*" * row
+}

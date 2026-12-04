@@ -1,0 +1,26 @@
+# Guess the number game
+
+secret = random 1 to 100
+tries = 0
+
+say "I'm thinking of a number from 1 to 100."
+
+forever {
+    guess = ask "Your guess:"
+
+    if not is_number(guess) {
+        say "That's not a number. Try again!"
+        skip
+    }
+
+    tries += 1
+
+    if guess is secret {
+        say "You got it in {tries} tries!"
+        stop
+    } else if guess is less than secret {
+        say "Higher!"
+    } else {
+        say "Lower!"
+    }
+}

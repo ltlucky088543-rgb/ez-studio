@@ -1,0 +1,40 @@
+# Click anywhere on the stage to make a spinning star. Press space for a drum beat.
+# Shows off: when clicked, broadcast, clones, sounds, size and picture effects.
+
+backdrop "midnightblue"
+stars = 0
+show variable stars
+
+when clicked {
+    broadcast "make a star"
+}
+
+when key "space" pressed {
+    repeat 2 {
+        play drum 2 for 0.25 beats
+        play drum 6 for 0.25 beats
+        play drum 1 for 0.25 beats
+        play drum 6 for 0.25 beats
+    }
+}
+
+sprite "Star" costume "⭐" at 0, 0 {
+    hide
+    when I receive "make a star" {
+        create clone of myself
+    }
+    when I start as a clone {
+        go to mouse
+        stars += 1
+        set size to 30%
+        show
+        start sound "chime"
+        repeat 20 {
+            change size by 6
+            turn right 18 degrees
+            change color effect by 10
+            change ghost effect by 5
+        }
+        delete this clone
+    }
+}

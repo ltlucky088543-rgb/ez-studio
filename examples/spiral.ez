@@ -1,0 +1,13 @@
+# A rainbow spiral (open this in EZ Studio)
+
+background "black"
+pen size 2
+pen down
+colors = ["red", "orange", "yellow", "lime", "cyan", "violet"]
+
+for i from 1 to 100 {
+    pen color colors[i % 6 + 1]
+    move i * 3 steps
+    turn right 91 degrees
+}
+hide

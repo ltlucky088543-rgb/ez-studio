@@ -1,0 +1,28 @@
+# Changing a variable says exactly what happens to it.
+
+x = 50
+say "x starts at {x}"
+
+x -= 10
+say "x -= 10   makes x {x}"
+
+x += 5
+say "x += 5    makes x {x}"
+
+x *= 2
+say "x *= 2    makes x {x}"
+
+x /= 9
+say "x /= 9    makes x {x}"
+
+x++
+say "x++       makes x {x}"
+
+x--
+say "x--       makes x {x}"
+
+# You can also say it in words:
+score = 0
+add 10 to score
+remove 3 from score
+say "score is {score}"

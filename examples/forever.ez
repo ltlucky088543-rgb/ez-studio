@@ -1,0 +1,16 @@
+# forever runs the code inside { } again and again.
+# Press Ctrl+C to stop it yourself, or use "stop" to break out.
+
+laps = 0
+
+forever {
+    laps += 1
+    say "Lap number {laps}"
+
+    if laps == 5 {
+        say "That's enough laps!"
+        stop
+    }
+
+    wait 0.3 seconds
+}

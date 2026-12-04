@@ -1,0 +1,35 @@
+# Functions: give a name to some code so you can use it again.
+
+define greet(name) {
+    say "Hi, {name}!"
+}
+
+greet("Ana")
+greet("Leo")
+
+define square(n) {
+    return n * n
+}
+
+say "7 squared is {square(7)}"
+
+# Lists hold several things in order. The first item is number 1.
+
+fruits = ["apple", "banana"]
+add "cherry" to fruits
+say "My fruits: {fruits}"
+say "The first one is {fruits[1]}, the last one is {fruits[-1]}"
+say "I have {length(fruits)} fruits"
+
+for each fruit in fruits {
+    say "I like {fruit}"
+}
+
+if fruits contains "banana" {
+    say "Banana is in the list!"
+}
+
+remove "banana" from fruits
+say "Now: {join(fruits, ", ")}"
+
+say "Random pick: {random from fruits}"

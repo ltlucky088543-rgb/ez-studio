@@ -1,0 +1,38 @@
+# Catch the mouse! Click the stage, then steer the cat with the arrow keys.
+# The Stage's code (up here) runs first, and "score" is shared by every sprite.
+
+score = 0
+background "honeydew"
+
+sprite "Cat" costume "🐱" at -150, 0 {
+    say "Arrow keys to catch the mouse!" for 2 seconds
+    forever {
+        if key_pressed("left") {
+            move left 6
+        }
+        if key_pressed("right") {
+            move right 6
+        }
+        if key_pressed("up") {
+            move up 6
+        }
+        if key_pressed("down") {
+            move down 6
+        }
+    }
+}
+
+sprite "Mouse" costume "🐭" at 150, 0 {
+    set rotation style "left-right"
+    point in direction 200
+    forever {
+        move 4 steps
+        bounce
+        if touching("Cat") {
+            score += 1
+            say "Squeak! Caught {score} times"
+            go to random -200 to 200, random -140 to 140
+            turn right random 60 to 180
+        }
+    }
+}

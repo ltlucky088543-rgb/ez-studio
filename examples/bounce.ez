@@ -1,0 +1,21 @@
+# A ball that bounces around the stage.
+# Click the stage, then steer with the left and right arrow keys!
+
+costume "⚽"
+point in direction 45
+bounces = 0
+
+forever {
+    move 6 steps
+    if touching_edge() {
+        bounce
+        bounces += 1
+        say "Boing! {bounces}"
+    }
+    if key_pressed("left") {
+        turn left 6 degrees
+    }
+    if key_pressed("right") {
+        turn right 6 degrees
+    }
+}

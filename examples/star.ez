@@ -1,0 +1,11 @@
+# Draw a star with the turtle (open this in EZ Studio)
+
+say "Let's draw a star!"
+go to -75, 25
+pen down
+repeat 5 times {
+    move 150 steps
+    turn right 144 degrees
+    wait 0.3 seconds
+}
+say "Ta-da!"

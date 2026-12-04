@@ -1,0 +1,3132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EZ Studio</title>
+<style>
+:root {
+  --bg: #eef2f7; --panel: #ffffff; --ink: #0f172a; --muted: #64748b; --line: #dbe3ee;
+  --accent: #4f46e5; --go: #16a34a; --halt: #dc2626; --pick: #0ea5e9;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --emoji: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: system-ui, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg);
+  display: flex; flex-direction: column; overflow: hidden; }
+button { font: inherit; cursor: pointer; }
+[hidden] { display: none !important; }
+
+/* ---------- top bar ---------- */
+header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--panel);
+  border-bottom: 1px solid var(--line); }
+.brand { font-weight: 800; font-size: 20px; letter-spacing: -0.5px; color: var(--accent); margin-right: 4px; }
+.brand span { color: var(--ink); font-weight: 600; }
+.seg { display: flex; background: #e2e8f0; border-radius: 10px; padding: 3px; }
+.seg button { border: 0; background: transparent; padding: 6px 13px; border-radius: 8px; font-weight: 600; color: #334155; }
+.seg button.on { background: white; color: var(--accent); box-shadow: 0 1px 3px rgba(15,23,42,.15); }
+.tool { border: 1px solid var(--line); background: white; border-radius: 8px; padding: 6px 11px; font-weight: 600; color: #334155; }
+.tool:hover { background: #f8fafc; }
+#progName { color: var(--muted); font-size: 14px; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spacer { flex: 1; }
+#status { font-size: 14px; color: var(--muted); text-align: right; white-space: nowrap; }
+#status.running::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--go); margin-right: 6px; animation: pulse 1s infinite; }
+@keyframes pulse { 50% { opacity: .25; } }
+.big { border: 0; border-radius: 10px; padding: 8px 16px; font-weight: 700; color: white; font-size: 15px; }
+#runBtn { background: var(--go); }
+#runBtn:hover { background: #15803d; }
+#stopBtn { background: var(--halt); }
+#stopBtn:disabled { background: #fca5a5; cursor: default; }
+
+/* ---------- layout ---------- */
+main { flex: 1; display: grid; grid-template-columns: 310px minmax(0, 1fr) clamp(360px, 34vw, 506px); min-height: 0; }
+
+/* ---------- block palette ---------- */
+#palette { background: var(--panel); border-right: 1px solid var(--line); display: flex; min-height: 0; position: relative; }
+#cats { width: 68px; flex: none; border-right: 1px solid var(--line); padding: 6px 0; display: flex; flex-direction: column; gap: 0; overflow-y: auto; }
+#cats button { border: 0; background: none; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  font-size: 10.5px; color: #475569; padding: 5px 2px; }
+#cats button:hover { background: #f1f5f9; }
+#cats i { width: 16px; height: 16px; border-radius: 50%; display: block; }
+#paletteList { flex: 1; overflow-y: auto; padding: 4px 10px 80px; }
+#paletteList h3 { margin: 16px 0 6px; font-size: 13px; color: #334155; }
+#paletteList .hint { margin: 8px 0 4px; font-size: 11.5px; color: var(--muted); }
+#trashHint { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column;
+  gap: 6px; background: rgba(254,226,226,.9); color: #b91c1c; font-weight: 700; font-size: 16px; pointer-events: none; opacity: .6; }
+#trashHint b { font-size: 34px; }
+body.dragging-block #trashHint { display: flex; }
+#palette.trash-hot #trashHint { opacity: 1; }
+
+/* ---------- editor (blocks or typed code) ---------- */
+#editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+#editingBar { display: flex; align-items: center; gap: 8px; padding: 7px 12px; background: white; border-bottom: 1px solid var(--line);
+  font-size: 14px; color: var(--muted); }
+#editingBar b { color: var(--ink); }
+#editingIcon { font-family: var(--emoji); font-size: 18px; }
+#errorBar { display: flex; gap: 10px; align-items: flex-start; background: #fef2f2; color: #991b1b;
+  border-bottom: 1px solid #fecaca; padding: 9px 12px; font-weight: 600; font-size: 14.5px; }
+#errorText { flex: 1; white-space: pre-wrap; }
+#errorBar button { border: 0; background: none; color: #991b1b; font-size: 18px; line-height: 1; padding: 0 2px; }
+#workspace { flex: 1; overflow: auto; padding: 18px 22px 140px; position: relative; background-color: #f8fafc;
+  background-image: radial-gradient(#d3dbe6 1px, transparent 1px); background-size: 20px 20px; }
+#program { min-height: 100%; }
+#emptyHint { position: absolute; top: 90px; left: 0; right: 0; text-align: center; color: #94a3b8; font-size: 17px;
+  font-weight: 600; pointer-events: none; line-height: 1.6; padding: 0 20px; }
+#tips { font-size: 12.5px; color: var(--muted); padding: 6px 12px; border-top: 1px solid var(--line); background: white; }
+#typePane { flex: 1; display: flex; min-height: 0; background: white; }
+#gutter { width: 48px; flex: none; padding: 14px 8px 14px 0; text-align: right; color: #94a3b8; font: 15px/22px var(--mono);
+  overflow: hidden; background: #f8fafc; border-right: 1px solid var(--line); user-select: none; }
+#gutter .err { color: white; background: var(--halt); border-radius: 0 4px 4px 0; }
+#code { flex: 1; border: 0; outline: none; resize: none; padding: 14px; font: 15px/22px var(--mono); tab-size: 4;
+  white-space: pre; overflow: auto; color: var(--ink); }
+
+/* ---------- stage, sprites and output ---------- */
+#right { display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); min-height: 0; padding: 12px; gap: 10px; }
+#stageWrap { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; flex: none;
+  box-shadow: 0 0 0 1px var(--line), 0 4px 14px rgba(15,23,42,.08); }
+#stage { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+#monitors { position: absolute; left: 6px; top: 6px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; pointer-events: none; }
+.mon { display: flex; align-items: center; gap: 6px; background: rgba(241,245,249,.92); border: 1px solid #cbd5e1; border-radius: 6px;
+  padding: 2px 3px 2px 7px; font: 600 12px system-ui, sans-serif; color: #334155; }
+.mon b { background: #f97316; color: white; border-radius: 5px; padding: 1px 7px; min-width: 22px; text-align: center; font-weight: 700; }
+.mon-list { background: rgba(241,245,249,.95); border: 1px solid #cbd5e1; border-radius: 6px; width: 130px; font: 12px system-ui, sans-serif; color: #334155; }
+.mon-list .t { font-weight: 700; padding: 3px 7px; border-bottom: 1px solid #cbd5e1; }
+.mon-list ol { margin: 0; padding: 3px 6px 3px 26px; max-height: 120px; overflow: hidden; }
+.mon-list li span { background: #f97316; color: white; border-radius: 4px; padding: 0 5px; }
+.mon-list .n { padding: 2px 7px; color: var(--muted); border-top: 1px solid #cbd5e1; }
+#askBar { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; gap: 6px; align-items: center;
+  background: white; border-radius: 12px; padding: 6px; box-shadow: 0 4px 16px rgba(15,23,42,.25); }
+#askPrompt { font-weight: 600; font-size: 14px; padding-left: 6px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#askInput { flex: 1; min-width: 0; border: 2px solid #c7d2fe; border-radius: 8px; padding: 6px 9px; font: inherit; outline: none; }
+#askInput:focus { border-color: var(--accent); }
+#askBar button { border: 0; background: var(--accent); color: white; border-radius: 8px; padding: 7px 12px; font-weight: 700; }
+
+#spritePanel { flex: none; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+#spriteInfo { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 10px; background: #f8fafc;
+  border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); min-height: 40px; }
+#spriteInfo input { font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; width: 62px; }
+#spriteInfo input.nm { width: 110px; font-weight: 600; }
+#spriteInfo .costumeBtn { font-family: var(--emoji); font-size: 17px; border: 1px solid var(--line); background: white; border-radius: 6px; padding: 0 7px; }
+#spriteList { display: flex; gap: 8px; padding: 9px 9px 8px; overflow-x: auto; }
+.tile { position: relative; flex: none; width: 66px; height: 62px; border: 2px solid var(--line); border-radius: 10px; background: white;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; font-size: 12px; user-select: none; }
+.tile:hover { border-color: #a5b4fc; }
+.tile .icon { font-family: var(--emoji); font-size: 25px; line-height: 1.1; }
+.tile .name { max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.tile .swatch { width: 30px; height: 22px; border-radius: 5px; border: 1px solid var(--line); }
+.tile.on { border-color: var(--accent); background: #eef2ff; }
+.tile.drop { border-color: var(--pick); background: #e0f2fe; transform: scale(1.07); }
+.tile .del { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; border-radius: 50%; border: 0; background: var(--halt);
+  color: white; font-size: 13px; line-height: 20px; padding: 0; display: none; }
+.tile:hover .del { display: block; }
+.tile.add { border-style: dashed; color: var(--accent); font-weight: 700; background: none; }
+
+#consoleWrap { flex: 1; display: flex; flex-direction: column; min-height: 70px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+#consoleHead { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; color: var(--muted);
+  padding: 6px 10px; background: #f8fafc; border-bottom: 1px solid var(--line); }
+#coords { font-weight: 500; font-family: var(--mono); }
+#console { flex: 1; overflow-y: auto; padding: 8px 10px; font: 14px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+#console .ask { color: #7c3aed; }
+#console .think { color: #64748b; font-style: italic; }
+#console .answer { color: #2563eb; }
+#console .answer::before { content: "> "; }
+#console .err { color: #b91c1c; background: #fef2f2; border-radius: 6px; padding: 4px 8px; margin: 4px 0; font-family: system-ui, sans-serif; font-weight: 600; }
+
+/* ---------- blocks ---------- */
+.block { --c: #64748b; background: var(--c); color: white; border-radius: 8px; margin: 4px 0; width: max-content; max-width: 100%;
+  box-shadow: 0 2px 0 rgba(15,23,42,.22); font-weight: 650; font-size: 14px; user-select: none; cursor: grab; touch-action: none; }
+.block.hat { border-top-left-radius: 22px; border-top-right-radius: 22px; }
+.block.hat > .row { padding-top: 11px; }
+.block > .row { display: flex; align-items: center; gap: 6px; padding: 6px 11px; white-space: nowrap; min-height: 36px; }
+.c-block > .inner { margin-left: 16px; padding: 3px 8px; min-height: 28px; min-width: 150px; background: #f8fafc; border-radius: 0 6px 6px 0; }
+#paletteList .c-block > .inner { min-height: 12px; min-width: 110px; background: rgba(255,255,255,.88); }
+.c-block > .else-row { padding: 5px 11px; }
+.c-block > .foot { height: 12px; }
+.slot { font: 600 13px var(--mono); color: var(--ink); background: white; border: 0; border-radius: 999px; padding: 4px 9px; outline: none; }
+.slot:focus { box-shadow: 0 0 0 2px rgba(15,23,42,.5); }
+select.slot { border-radius: 7px; padding: 3px 4px; cursor: pointer; }
+.combo { display: inline-flex; align-items: center; background: white; border-radius: 999px; }
+.combo .slot { background: transparent; padding-right: 2px; }
+.combo .caret { border: 0; background: none; color: #475569; font-size: 11px; padding: 0 8px 0 1px; cursor: pointer; }
+#paletteList .slot, #paletteList .caret { pointer-events: none; }
+#paletteList .row { white-space: normal; flex-wrap: wrap; }
+.slot.hot { box-shadow: 0 0 0 3px #14b8a6; }
+.block.selected { outline: 3px solid var(--pick); outline-offset: 2px; }
+.block.error { outline: 3px solid var(--halt); outline-offset: 2px; animation: shake .35s; }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.block.flash { animation: flash .7s; }
+@keyframes flash { from { filter: brightness(1.4); } }
+.ghost { position: fixed; z-index: 1000; pointer-events: none; opacity: .93; margin: 0; transform: rotate(1.5deg);
+  box-shadow: 0 12px 26px rgba(15,23,42,.3); }
+#dropLine { position: fixed; z-index: 999; height: 5px; width: 170px; border-radius: 3px; background: var(--pick);
+  display: none; pointer-events: none; box-shadow: 0 0 0 2px white; }
+.chips { margin: 2px 0 4px; }
+.chip { display: inline-block; margin: 3px 4px 3px 0; padding: 4px 10px; border-radius: 999px; background: #0d9488; color: white;
+  font: 600 12px var(--mono); cursor: grab; user-select: none; touch-action: none; box-shadow: 0 1px 0 rgba(15,23,42,.2); }
+.chip.ghost { transform: none; }
+body.dragging, body.dragging * { cursor: grabbing !important; }
+
+/* ---------- menus and pop-ups ---------- */
+.menu { position: fixed; z-index: 1100; background: white; border: 1px solid var(--line); border-radius: 10px;
+  box-shadow: 0 10px 30px rgba(15,23,42,.18); padding: 6px; min-width: 200px; max-height: 60vh; overflow-y: auto; }
+.menu h4 { margin: 8px 8px 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.menu button { display: flex; justify-content: space-between; gap: 20px; width: 100%; text-align: left; border: 0; background: none; padding: 7px 10px; border-radius: 6px; }
+.menu button:hover { background: #eef2ff; }
+.menu button kbd { color: var(--muted); font: 12px var(--mono); }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+.menu .none { padding: 2px 10px 8px; color: var(--muted); font-size: 13px; }
+#picker { width: 330px; padding: 10px; }
+#picker .grid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
+#picker .grid button { font-family: var(--emoji); font-size: 23px; padding: 4px 0; justify-content: center; }
+#toast { position: fixed; bottom: 18px; left: 50%; transform: translate(-50%, 90px); background: var(--ink); color: white;
+  padding: 10px 16px; border-radius: 10px; font-weight: 600; transition: transform .25s; z-index: 1400; }
+#toast.show { transform: translate(-50%, 0); }
+.pic { width: 26px; height: 26px; object-fit: contain; display: block; }
+.costumeBtn .pic, #editingIcon .pic { width: 20px; height: 20px; }
+#picker .grid button img { width: 28px; height: 28px; object-fit: contain; }
+#picker .draw-own { justify-content: center; border: 2px dashed var(--accent); color: var(--accent); font-weight: 700; margin: 2px 0 6px; }
+
+/* ---------- paint editor ---------- */
+#paint { position: fixed; inset: 0; z-index: 1300; background: rgba(15,23,42,.45); display: flex; align-items: center; justify-content: center; }
+.paint-box { background: white; border-radius: 14px; box-shadow: 0 20px 60px rgba(15,23,42,.35); padding: 14px 16px; display: flex;
+  flex-direction: column; gap: 12px; max-width: 98vw; max-height: 98vh; overflow: auto; }
+.paint-top { display: flex; align-items: center; gap: 10px; }
+.paint-top h2 { margin: 0; font-size: 18px; }
+.paint-top label { font-size: 14px; color: var(--muted); }
+.paint-top input { font: inherit; font-weight: 600; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 5px 9px; width: 170px; }
+.paint-main { display: flex; gap: 12px; align-items: flex-start; }
+.paint-tools { display: flex; flex-direction: column; gap: 4px; }
+.paint-tools button, .paint-side button { border: 1px solid var(--line); background: white; border-radius: 8px; padding: 6px 9px;
+  text-align: left; white-space: nowrap; font-size: 14px; }
+.paint-tools button:hover, .paint-side button:hover { background: #f8fafc; }
+.paint-tools button.on { background: #eef2ff; border-color: var(--accent); color: var(--accent); font-weight: 700; }
+#paintWrap { position: relative; width: min(420px, 62vh); aspect-ratio: 1; border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  background-color: #fff; background-image: conic-gradient(#e9eef5 25%, #fff 0 50%, #e9eef5 0 75%, #fff 0); background-size: 20px 20px; }
+#paintWrap canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#paintOverlay { cursor: crosshair; touch-action: none; }
+.paint-side { display: flex; flex-direction: column; gap: 8px; width: 170px; font-size: 13px; color: var(--muted); }
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.swatches button { width: 100%; aspect-ratio: 1; border-radius: 8px; border: 2px solid var(--line); padding: 0; }
+.swatches button.on { border-color: var(--ink); box-shadow: inset 0 0 0 2px white; }
+.paint-side input[type=color] { width: 100%; height: 30px; border: 1px solid var(--line); border-radius: 8px; padding: 2px; background: white; cursor: pointer; }
+.paint-side input[type=range] { width: 100%; }
+.paint-row { display: flex; gap: 6px; }
+.paint-row button { flex: 1; text-align: center; }
+#paintDone { background: var(--go); }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">EZ <span>Studio</span></div>
+  <div class="seg">
+    <button id="modeBlocks" class="on" title="Build your program by dragging blocks">🧩 Drag blocks</button>
+    <button id="modeType" title="Write your program by typing">⌨️ Type code</button>
+  </div>
+  <button id="newBtn" class="tool">New</button>
+  <button id="openBtn" class="tool">Open ▾</button>
+  <button id="saveBtn" class="tool">Save</button>
+  <span id="progName"></span>
+  <div class="spacer"></div>
+  <span id="status"></span>
+  <button id="runBtn" class="big" title="Run your program (Ctrl+Enter)">▶ Run</button>
+  <button id="stopBtn" class="big" disabled title="Stop the program">■ Stop</button>
+</header>
+
+<main>
+  <aside id="palette">
+    <nav id="cats"></nav>
+    <div id="paletteList"></div>
+    <div id="trashHint"><b>🗑</b>Drop here to delete</div>
+  </aside>
+
+  <section id="editor">
+    <div id="editingBar"><span id="editingIcon"></span><span>Code for <b id="editingName"></b></span><span id="editingNote"></span></div>
+    <div id="errorBar" hidden><span id="errorText"></span><button id="errorClose" title="Hide">×</button></div>
+    <div id="workspace">
+      <div id="program"></div>
+      <div id="emptyHint"></div>
+    </div>
+    <div id="typePane" hidden>
+      <div id="gutter"></div>
+      <textarea id="code" spellcheck="false" wrap="off" placeholder='Type code here, for example:  say "Hello!"'></textarea>
+    </div>
+    <div id="tips"></div>
+  </section>
+
+  <section id="right">
+    <div id="stageWrap">
+      <canvas id="stage" width="480" height="360" tabindex="0"></canvas>
+      <div id="monitors"></div>
+      <form id="askBar" hidden>
+        <span id="askPrompt"></span>
+        <input id="askInput" autocomplete="off" placeholder="Type your answer">
+        <button type="submit">✓</button>
+      </form>
+    </div>
+    <div id="spritePanel">
+      <div id="spriteInfo"></div>
+      <div id="spriteList"></div>
+    </div>
+    <div id="consoleWrap">
+      <div id="consoleHead"><span>OUTPUT</span><span id="coords"></span></div>
+      <div id="console"></div>
+    </div>
+  </section>
+</main>
+
+<div id="openMenu" class="menu" hidden></div>
+<div id="ctxMenu" class="menu" hidden></div>
+<div id="picker" class="menu" hidden></div>
+<div id="dropLine"></div>
+<div id="toast"></div>
+
+<div id="paint" hidden>
+  <div class="paint-box">
+    <div class="paint-top">
+      <h2>🖌️ Draw a costume</h2>
+      <label>Name <input id="paintName" maxlength="30" spellcheck="false"></label>
+      <div class="spacer"></div>
+      <button id="paintCancel" class="tool">Cancel</button>
+      <button id="paintDone" class="big">✓ Done</button>
+    </div>
+    <div class="paint-main">
+      <div class="paint-tools" id="paintTools"></div>
+      <div id="paintWrap">
+        <canvas id="paintCanvas" width="240" height="240"></canvas>
+        <canvas id="paintOverlay" width="480" height="480"></canvas>
+      </div>
+      <div class="paint-side">
+        <div>Color</div>
+        <div class="swatches" id="swatches"></div>
+        <input type="color" id="paintColor" value="#1e293b" title="Pick any color">
+        <div>Brush size: <b id="sizeLabel">6</b></div>
+        <input type="range" id="paintSize" min="1" max="40" value="6">
+        <label><input type="checkbox" id="paintFilled"> Filled boxes and circles</label>
+        <div class="paint-row"><button id="paintUndo" title="Ctrl+Z">↶ Undo</button><button id="paintRedo" title="Ctrl+Y">↷ Redo</button></div>
+        <div class="paint-row"><button id="paintFlip">⇋ Flip</button><button id="paintClear">🗑 Clear</button></div>
+        <div>The + in the middle is where your sprite turns around.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+// =====================================================================
+//  Block definitions
+//  label: what the block shows.  code: the EZ code it turns into.
+//  {name} is a white slot you type in.  {name:a|b} is a drop-down.
+//  {name~a|b} is a slot you can type in or pick from a list (the ▾).
+//  @something in a list means "fill in from the project" (see OPTION_LISTS).
+// =====================================================================
+
+const CATS = {
+  motion:    { name: 'Motion',    color: '#3b82f6' },
+  looks:     { name: 'Looks',     color: '#8b5cf6' },
+  sound:     { name: 'Sound',     color: '#c026d3' },
+  events:    { name: 'Events',    color: '#ca8a04' },
+  control:   { name: 'Control',   color: '#ea8c00' },
+  sensing:   { name: 'Sensing',   color: '#0891b2' },
+  operators: { name: 'Operators', color: '#16a34a' },
+  vars:      { name: 'Variables', color: '#f97316' },
+  funcs:     { name: 'My Blocks', color: '#ec4899' },
+  pen:       { name: 'Pen',       color: '#059669' },
+  music:     { name: 'Music',     color: '#6366f1' },
+  speech:    { name: 'Speech',    color: '#0f766e' },
+  other:     { name: 'Other',     color: '#64748b' },
+};
+
+const EFFECTS = 'color|fisheye|whirl|pixelate|mosaic|brightness|ghost';
+
+const SPECS = {
+  // ---- Motion ----
+  move:        { cat: 'motion', label: 'move {steps} steps', code: 'move {steps} steps', f: { steps: '10' },
+                 tip: 'Moves the sprite forward, the way it is facing.' },
+  turn:        { cat: 'motion', label: 'turn {way:right|left} {deg} degrees', code: 'turn {way} {deg} degrees',
+                 f: { way: 'right', deg: '15' }, tip: 'Turns the sprite.' },
+  goto_place:  { cat: 'motion', label: 'go to {place~@places}', code: 'go to {place}', f: { place: 'random' },
+                 tip: 'Jumps to a random spot, the mouse, or another sprite.' },
+  goto:        { cat: 'motion', label: 'go to x: {x} y: {y}', code: 'go to {x}, {y}', f: { x: '0', y: '0' },
+                 tip: 'Jumps to a spot. The middle is 0, 0. Hover over the stage to see positions.' },
+  glide_place: { cat: 'motion', label: 'glide to {place~@places} in {secs} seconds', code: 'glide to {place} in {secs} seconds',
+                 f: { place: 'random', secs: '1' }, tip: 'Slides smoothly to a random spot, the mouse, or another sprite.' },
+  glide:       { cat: 'motion', label: 'glide to x: {x} y: {y} in {secs} seconds', code: 'glide to {x}, {y} in {secs} seconds',
+                 f: { x: '100', y: '0', secs: '1' }, tip: 'Slides smoothly to a spot.' },
+  point:       { cat: 'motion', label: 'point in direction {dir~90=right|-90=left|0=up|180=down}', code: 'point in direction {dir}',
+                 f: { dir: '90' }, tip: '0 is up, 90 is right, 180 is down, -90 is left.' },
+  point_towards: { cat: 'motion', label: 'point towards {target~@targets}', code: 'point towards {target}', f: { target: 'mouse' },
+                 tip: 'Turns to face the mouse or another sprite.' },
+  change_x:    { cat: 'motion', label: 'change x by {n}', code: 'x_position += {n}', f: { n: '10' }, tip: 'Moves left or right.' },
+  set_x:       { cat: 'motion', label: 'set x to {n}', code: 'x_position = {n}', f: { n: '0' }, tip: 'Sets how far left or right.' },
+  change_y:    { cat: 'motion', label: 'change y by {n}', code: 'y_position += {n}', f: { n: '10' }, tip: 'Moves up or down.' },
+  set_y:       { cat: 'motion', label: 'set y to {n}', code: 'y_position = {n}', f: { n: '0' }, tip: 'Sets how far up or down.' },
+  move_dir:    { cat: 'motion', label: 'move {way:right|left|up|down} {steps}', code: 'move {way} {steps}',
+                 f: { way: 'right', steps: '10' }, tip: 'Moves across the screen, whichever way the sprite faces.' },
+  bounce:      { cat: 'motion', label: 'if on the edge, bounce', code: 'bounce', tip: 'If the sprite is at the edge, it turns around.' },
+  rotation_style: { cat: 'motion', label: 'set rotation style {style~@rotation}', code: 'set rotation style {style}',
+                 f: { style: '"left-right"' }, tip: 'How the costume turns: all around, just flip left-right, or not at all.' },
+
+  // ---- Looks ----
+  say_for:     { cat: 'looks', label: 'say {value} for {secs} seconds', code: 'say {value} for {secs} seconds',
+                 f: { value: '"Hello!"', secs: '2' }, tip: 'Shows a speech bubble for a while, then hides it.' },
+  say:         { cat: 'looks', label: 'say {value}', code: 'say {value}', f: { value: '"Hello!"' },
+                 tip: 'Shows something in a speech bubble and in the output.' },
+  think_for:   { cat: 'looks', label: 'think {value} for {secs} seconds', code: 'think {value} for {secs} seconds',
+                 f: { value: '"Hmm..."', secs: '2' }, tip: 'Shows a thought bubble for a while.' },
+  think:       { cat: 'looks', label: 'think {value}', code: 'think {value}', f: { value: '"Hmm..."' }, tip: 'Shows a thought bubble.' },
+  costume:     { cat: 'looks', label: 'switch costume to {value~@emoji}', code: 'costume {value}', f: { value: '"🐱"' },
+                 tip: 'Changes how the sprite looks: any emoji, a costume number, or "turtle".' },
+  next_costume:{ cat: 'looks', label: 'next costume', code: 'next costume', tip: 'Switches to the next costume in the list.' },
+  costumes:    { cat: 'looks', label: 'set costumes to {value}', code: 'costumes {value}', f: { value: '["🐱", "😺"]' },
+                 tip: 'Gives the sprite a list of costumes to switch between.' },
+  backdrop:    { cat: 'looks', label: 'switch backdrop to {value~@colors}', code: 'backdrop {value}', f: { value: '"lightblue"' },
+                 tip: 'Changes the stage: a color name, a backdrop number, or a color code like "#ffcc00".' },
+  backdrop_wait: { cat: 'looks', label: 'switch backdrop to {value~@colors} and wait', code: 'backdrop {value} and wait',
+                 f: { value: '"lightblue"' }, tip: 'Changes the backdrop and waits for any "when backdrop switches" blocks to finish.' },
+  next_backdrop: { cat: 'looks', label: 'next backdrop', code: 'next backdrop', tip: 'Switches to the next backdrop in the list.' },
+  backdrops:   { cat: 'looks', label: 'set backdrops to {value}', code: 'backdrops {value}', f: { value: '["white", "lightblue", "midnightblue"]' },
+                 tip: 'Gives the stage a list of backdrops to switch between.' },
+  background:  { cat: 'looks', label: 'background {value~@colors}', code: 'background {value}', f: { value: '"lightblue"' },
+                 tip: 'Colors the stage.' },
+  change_size: { cat: 'looks', label: 'change size by {n}', code: 'change size by {n}', f: { n: '10' }, tip: 'Makes the sprite bigger or smaller.' },
+  set_size:    { cat: 'looks', label: 'set size to {n} %', code: 'set size to {n}%', f: { n: '100' }, tip: '100% is normal size.' },
+  change_effect: { cat: 'looks', label: `change {effect:${EFFECTS}} effect by {n}`, code: 'change {effect} effect by {n}',
+                 f: { effect: 'color', n: '25' }, tip: 'Adds a picture effect.' },
+  set_effect:  { cat: 'looks', label: `set {effect:${EFFECTS}} effect to {n}`, code: 'set {effect} effect to {n}',
+                 f: { effect: 'ghost', n: '50' }, tip: 'Sets a picture effect.' },
+  clear_effects: { cat: 'looks', label: 'clear graphic effects', code: 'clear graphic effects', tip: 'Takes away all picture effects.' },
+  show:        { cat: 'looks', label: 'show', code: 'show', tip: 'Makes the sprite visible again.' },
+  hide:        { cat: 'looks', label: 'hide', code: 'hide', tip: 'Makes the sprite invisible.' },
+  layer_front: { cat: 'looks', label: 'go to {where:front|back} layer', code: 'go to {where} layer', f: { where: 'front' },
+                 tip: 'Puts the sprite in front of (or behind) all the others.' },
+  layer_step:  { cat: 'looks', label: 'go {way:forward|backward} {n} layers', code: 'go {way} {n} layers', f: { way: 'forward', n: '1' },
+                 tip: 'Moves the sprite in front of or behind other sprites.' },
+  clear:       { cat: 'looks', label: 'clear the output', code: 'clear', tip: 'Wipes the text in the Output box.' },
+
+  // ---- Sound ----
+  play_sound_wait: { cat: 'sound', label: 'play sound {sound~@sounds} until done', code: 'play sound {sound} until done',
+                 f: { sound: '"pop"' }, tip: 'Plays a sound and waits for it to finish.' },
+  start_sound: { cat: 'sound', label: 'start sound {sound~@sounds}', code: 'start sound {sound}', f: { sound: '"pop"' },
+                 tip: 'Plays a sound and keeps going.' },
+  stop_sounds: { cat: 'sound', label: 'stop all sounds', code: 'stop all sounds', tip: 'Stops every sound and note.' },
+  change_sound_effect: { cat: 'sound', label: 'change {effect:pitch|pan} effect by {n}', code: 'change {effect} effect by {n}',
+                 f: { effect: 'pitch', n: '10' }, tip: 'Pitch makes sounds higher or lower. Pan moves them left or right.' },
+  set_sound_effect: { cat: 'sound', label: 'set {effect:pitch|pan} effect to {n}', code: 'set {effect} effect to {n}',
+                 f: { effect: 'pitch', n: '100' }, tip: 'Pitch makes sounds higher or lower. Pan moves them left or right.' },
+  clear_sound_effects: { cat: 'sound', label: 'clear sound effects', code: 'clear sound effects', tip: 'Back to normal pitch and pan.' },
+  change_volume: { cat: 'sound', label: 'change volume by {n}', code: 'change volume by {n}', f: { n: '-10' }, tip: 'Louder or quieter.' },
+  set_volume:  { cat: 'sound', label: 'set volume to {n} %', code: 'set volume to {n}%', f: { n: '100' }, tip: '100% is full volume.' },
+
+  // ---- Events ----
+  when_run:    { cat: 'events', hat: true, body: true, label: 'when ▶ Run is clicked', code: 'when run clicked',
+                 tip: 'Starts when you press Run (on top of the sprite\'s other code).' },
+  when_key:    { cat: 'events', hat: true, body: true, label: 'when {key~@keys} key is pressed', code: 'when key {key} pressed',
+                 f: { key: '"space"' }, tip: 'Starts every time that key is pressed. Click the stage first so it hears the keys.' },
+  when_clicked:{ cat: 'events', hat: true, body: true, label: 'when this sprite is clicked', code: 'when clicked',
+                 tip: 'Starts when you click this sprite (or the stage, in the Stage\'s code).' },
+  when_backdrop: { cat: 'events', hat: true, body: true, label: 'when backdrop switches to {value~@colors}',
+                 code: 'when backdrop switches to {value}', f: { value: '"midnightblue"' }, tip: 'Starts when the backdrop changes to this one.' },
+  when_timer:  { cat: 'events', hat: true, body: true, label: 'when timer > {n}', code: 'when timer > {n}', f: { n: '10' },
+                 tip: 'Starts when the timer goes past this many seconds.' },
+  when_loudness: { cat: 'events', hat: true, body: true, label: 'when loudness > {n}', code: 'when loudness > {n}', f: { n: '20' },
+                 tip: 'Starts when the microphone hears something loud.' },
+  when_receive:{ cat: 'events', hat: true, body: true, label: 'when I receive {msg~@messages}', code: 'when I receive {msg}',
+                 f: { msg: '"start"' }, tip: 'Starts when any sprite broadcasts this message.' },
+  broadcast:   { cat: 'events', label: 'broadcast {msg~@messages}', code: 'broadcast {msg}', f: { msg: '"start"' },
+                 tip: 'Sends a message to every sprite.' },
+  broadcast_wait: { cat: 'events', label: 'broadcast {msg~@messages} and wait', code: 'broadcast {msg} and wait', f: { msg: '"start"' },
+                 tip: 'Sends a message and waits until everyone who heard it is done.' },
+
+  // ---- Control ----
+  wait:        { cat: 'control', label: 'wait {secs} seconds', code: 'wait {secs} seconds', f: { secs: '1' }, tip: 'Pauses the script.' },
+  repeat:      { cat: 'control', label: 'repeat {count} times', code: 'repeat {count} times', body: true,
+                 f: { count: '10' }, tip: 'Runs the blocks inside a set number of times.' },
+  forever:     { cat: 'control', label: 'forever', code: 'forever', body: true, tip: 'Runs the blocks inside again and again, forever.' },
+  if:          { cat: 'control', label: 'if {cond}', code: 'if {cond}', body: true, f: { cond: 'x > 5' },
+                 tip: 'Runs the blocks inside only if the condition is true.' },
+  ifelse:      { cat: 'control', label: 'if {cond}', code: 'if {cond}', body: true, else: true, f: { cond: 'x > 5' },
+                 tip: 'If the condition is true, runs the top part. Otherwise runs the bottom part.' },
+  wait_until:  { cat: 'control', label: 'wait until {cond}', code: 'wait until {cond}', f: { cond: 'touching("mouse")' },
+                 tip: 'Pauses until the condition becomes true.' },
+  until:       { cat: 'control', label: 'repeat until {cond}', code: 'repeat until {cond}', body: true,
+                 f: { cond: 'touching("edge")' }, tip: 'Keeps going until the condition becomes true.' },
+  while:       { cat: 'control', label: 'while {cond}', code: 'while {cond}', body: true, f: { cond: 'x < 10' },
+                 tip: 'Keeps going as long as the condition is true.' },
+  for:         { cat: 'control', label: 'for {var} from {start} to {end}', code: 'for {var} from {start} to {end}',
+                 body: true, f: { var: 'i', start: '1', end: '10' }, tip: 'Counts from one number to another.' },
+  for_step:    { cat: 'control', label: 'for {var} from {start} to {end} step {step}',
+                 code: 'for {var} from {start} to {end} step {step}', body: true,
+                 f: { var: 'i', start: '0', end: '100', step: '10' }, tip: 'Counts, jumping by the step each time.' },
+  for_each:    { cat: 'control', label: 'for each {var} in {list}', code: 'for each {var} in {list}', body: true,
+                 f: { var: 'item', list: 'my_list' }, tip: 'Goes through every item in a list.' },
+  stop:        { cat: 'control', label: 'stop the loop', code: 'stop', tip: 'Leaves the loop right away.' },
+  skip:        { cat: 'control', label: 'skip to the next round', code: 'skip', tip: 'Jumps to the next round of the loop.' },
+  stop_all:    { cat: 'control', label: 'stop all', code: 'stop all', tip: 'Stops every script of every sprite.' },
+  stop_script: { cat: 'control', label: 'stop this script', code: 'stop this script', tip: 'Ends just this script.' },
+  stop_others: { cat: 'control', label: 'stop other scripts in sprite', code: 'stop other scripts in sprite',
+                 tip: 'Stops this sprite\'s other scripts, but keeps this one going.' },
+  quit:        { cat: 'control', label: 'quit the program', code: 'quit', tip: 'Ends the whole program.' },
+  when_clone:  { cat: 'control', hat: true, body: true, label: 'when I start as a clone', code: 'when I start as a clone',
+                 tip: 'Each new clone runs this.' },
+  create_clone:{ cat: 'control', label: 'create clone of {target~@clonables}', code: 'create clone of {target}', f: { target: 'myself' },
+                 tip: 'Makes a copy of a sprite. The copy runs "when I start as a clone".' },
+  delete_clone:{ cat: 'control', label: 'delete this clone', code: 'delete this clone', tip: 'Removes this clone (not the original sprite).' },
+
+  // ---- Sensing ----
+  ask:         { cat: 'sensing', label: 'ask {prompt} and save in {var}', code: '{var} = ask {prompt}',
+                 f: { prompt: '"What\'s your name?"', var: 'answer' }, tip: 'Asks a question and waits for an answer.' },
+  set_drag:    { cat: 'sensing', label: 'set drag mode {mode~@drag}', code: 'set drag mode {mode}', f: { mode: '"draggable"' },
+                 tip: 'Lets you drag the sprite with the mouse while the program runs.' },
+  reset_timer: { cat: 'sensing', label: 'reset timer', code: 'reset timer', tip: 'Starts the timer again from 0.' },
+
+  // ---- Variables ----
+  set:         { cat: 'vars', label: '{var} {op:=|+=|-=|*=|/=} {value}', code: '{var} {op} {value}',
+                 f: { var: 'score', op: '=', value: '0' }, tip: 'Sets or changes a variable.' },
+  add:         { cat: 'vars', label: 'add {value} to {target}', code: 'add {value} to {target}',
+                 f: { value: '"apple"', target: 'my_list' }, tip: 'Adds an item to the end of a list (or a number to a variable).' },
+  remove:      { cat: 'vars', label: 'remove {value} from {target}', code: 'remove {value} from {target}',
+                 f: { value: '"apple"', target: 'my_list' }, tip: 'Takes an item out of a list.' },
+  list_delete: { cat: 'vars', label: 'delete {index} of {list}', code: 'delete {index} of {list}', f: { index: '1', list: 'my_list' },
+                 tip: 'Deletes the item at that position.' },
+  list_delete_all: { cat: 'vars', label: 'delete all of {list}', code: 'delete all of {list}', f: { list: 'my_list' },
+                 tip: 'Empties the list.' },
+  list_insert: { cat: 'vars', label: 'insert {value} at {index} of {list}', code: 'insert {value} at {index} of {list}',
+                 f: { value: '"apple"', index: '1', list: 'my_list' }, tip: 'Puts an item in at that position.' },
+  list_replace:{ cat: 'vars', label: 'replace item {index} of {list} with {value}', code: '{list}[{index}] = {value}',
+                 f: { index: '1', list: 'my_list', value: '"banana"' }, tip: 'Changes the item at that position.' },
+  show_var:    { cat: 'vars', label: 'show variable {name}', code: 'show variable {name}', f: { name: 'score' },
+                 tip: 'Shows the variable on the stage.' },
+  hide_var:    { cat: 'vars', label: 'hide variable {name}', code: 'hide variable {name}', f: { name: 'score' },
+                 tip: 'Hides the variable from the stage.' },
+  show_list:   { cat: 'vars', label: 'show list {name}', code: 'show list {name}', f: { name: 'my_list' }, tip: 'Shows the list on the stage.' },
+  hide_list:   { cat: 'vars', label: 'hide list {name}', code: 'hide list {name}', f: { name: 'my_list' }, tip: 'Hides the list.' },
+
+  // ---- My Blocks ----
+  define:      { cat: 'funcs', label: 'define {name} ( {params} )', code: 'define {name}({params})', body: true,
+                 f: { name: 'greet', params: 'name' }, tip: 'Makes your own command. Use it with a "do" block.' },
+  define_fast: { cat: 'funcs', label: 'define {name} ( {params} ) without screen refresh', code: 'define fast {name}({params})',
+                 body: true, f: { name: 'draw_square', params: 'size' }, tip: 'Like define, but runs all at once without animating.' },
+  line:        { cat: 'funcs', label: 'do {code}', code: '{code}', f: { code: 'greet("Ana")' },
+                 tip: 'Runs any line of EZ code, like greet("Ana").' },
+  return:      { cat: 'funcs', label: 'return {value}', code: 'return {value}', f: { value: 'x' },
+                 tip: 'Sends a value back from a function.' },
+
+  // ---- Pen ----
+  erase_all:   { cat: 'pen', label: 'erase all', code: 'erase all', tip: 'Wipes away everything the pens have drawn.' },
+  stamp:       { cat: 'pen', label: 'stamp', code: 'stamp', tip: 'Prints a picture of the sprite onto the stage.' },
+  pen_down:    { cat: 'pen', label: 'pen down', code: 'pen down', tip: 'The sprite draws a line wherever it moves.' },
+  pen_up:      { cat: 'pen', label: 'pen up', code: 'pen up', tip: 'The sprite stops drawing.' },
+  pen_color:   { cat: 'pen', label: 'set pen color to {value~@colors}', code: 'pen color {value}', f: { value: '"red"' },
+                 tip: 'Any color name like "red", or a color code like "#ff8800".' },
+  change_pen_param: { cat: 'pen', label: 'change pen {param:color|saturation|brightness|transparency} by {n}',
+                 code: 'change pen {param} by {n}', f: { param: 'color', n: '10' }, tip: 'Shifts the pen color around the rainbow (and more).' },
+  set_pen_param: { cat: 'pen', label: 'set pen {param:color|saturation|brightness|transparency} to {n}',
+                 code: 'set pen {param} to {n}', f: { param: 'color', n: '50' }, tip: 'From 0 to 100.' },
+  change_pen_size: { cat: 'pen', label: 'change pen size by {n}', code: 'change pen size by {n}', f: { n: '1' }, tip: 'Thicker or thinner lines.' },
+  pen_size:    { cat: 'pen', label: 'set pen size to {value}', code: 'pen size {value}', f: { value: '5' }, tip: 'How thick the lines are.' },
+
+  // ---- Music ----
+  play_drum:   { cat: 'music', label: 'play drum {drum~@drums} for {beats} beats', code: 'play drum {drum} for {beats} beats',
+                 f: { drum: '1', beats: '0.25' }, tip: 'Plays a drum sound.' },
+  rest:        { cat: 'music', label: 'rest for {beats} beats', code: 'rest for {beats} beats', f: { beats: '0.25' }, tip: 'A musical pause.' },
+  play_note:   { cat: 'music', label: 'play note {note~@notes} for {beats} beats', code: 'play note {note} for {beats} beats',
+                 f: { note: '60', beats: '0.25' }, tip: '60 is middle C. Bigger numbers are higher notes.' },
+  set_instrument: { cat: 'music', label: 'set instrument to {inst~@instruments}', code: 'set instrument to {inst}', f: { inst: '1' },
+                 tip: 'Which instrument plays the notes.' },
+  set_tempo:   { cat: 'music', label: 'set tempo to {n}', code: 'set tempo to {n}', f: { n: '60' }, tip: 'Beats per minute.' },
+  change_tempo:{ cat: 'music', label: 'change tempo by {n}', code: 'change tempo by {n}', f: { n: '20' }, tip: 'Faster or slower.' },
+
+  // ---- Speech ----
+  speak:       { cat: 'speech', label: 'speak {value}', code: 'speak {value}', f: { value: '"Hello!"' }, tip: 'Says it out loud.' },
+  set_voice:   { cat: 'speech', label: 'set voice to {voice~@voices}', code: 'set voice to {voice}', f: { voice: '"alto"' },
+                 tip: 'Changes the speaking voice.' },
+  set_language:{ cat: 'speech', label: 'set language to {lang~@languages}', code: 'set language to {lang}', f: { lang: '"English"' },
+                 tip: 'Which language to speak in.' },
+
+  // ---- Other ----
+  note:        { cat: 'other', label: '# {text}', code: '# {text}', f: { text: 'a note for humans' }, tip: 'A note. EZ skips it.' },
+};
+
+// What's in each section of the palette: blocks, then values you can drop into slots.
+const PALETTE = [
+  ['motion', ['move', 'turn', ['turn', { way: 'left' }], 'goto_place', 'goto', 'glide_place', 'glide', 'point', 'point_towards',
+              'change_x', 'set_x', 'change_y', 'set_y', 'move_dir', 'bounce', 'rotation_style'],
+             ['x_position', 'y_position', 'direction']],
+  ['looks', ['say_for', 'say', 'think_for', 'think', 'costume', 'next_costume', 'costumes', 'backdrop', 'backdrop_wait',
+             'next_backdrop', 'backdrops', 'change_size', 'set_size', 'change_effect', 'set_effect', 'clear_effects',
+             'show', 'hide', 'layer_front', 'layer_step', 'clear'],
+            ['costume_number', 'costume_name', 'backdrop_number', 'backdrop_name', 'size']],
+  ['sound', ['play_sound_wait', 'start_sound', 'stop_sounds', 'change_sound_effect', 'set_sound_effect', 'clear_sound_effects',
+             'change_volume', 'set_volume'], ['volume']],
+  ['events', ['when_run', 'when_key', 'when_clicked', 'when_backdrop', 'when_timer', 'when_loudness', 'when_receive',
+              'broadcast', 'broadcast_wait'], []],
+  ['control', ['wait', 'repeat', 'forever', 'if', 'ifelse', 'wait_until', 'until', 'while', 'for', 'for_step', 'for_each',
+               'stop', 'skip', 'stop_all', 'stop_script', 'stop_others', 'when_clone', 'create_clone', 'delete_clone'], []],
+  ['sensing', ['ask', 'set_drag', 'reset_timer'],
+              ['touching("mouse")', 'touching("edge")', 'touching("Cat")', 'touching_color("red")', 'color_touching("red", "blue")',
+               'distance_to("mouse")', 'answer', 'key_pressed("space")', 'mouse_down()', 'mouse_x', 'mouse_y', 'loudness',
+               'timer', 'x_of("Cat")', 'y_of("Cat")', 'direction_of("Cat")', 'costume_number_of("Cat")',
+               'costume_name_of("Cat")', 'size_of("Cat")', 'volume_of("Cat")', 'variable_of("score", "Cat")',
+               'current("year")', 'current("month")', 'current("date")', 'current("day of week")', 'current("hour")',
+               'current("minute")', 'current("second")', 'days_since_2000()', 'username()']],
+  ['operators', [],
+              ['2 + 3', '7 - 2', '4 * 5', '10 / 2', 'random 1 to 10', 'x > 50', 'x < 50', 'x == 50', 'x > 0 and y > 0',
+               'x < 0 or x > 100', 'not touching("edge")', 'join("apple", "banana")', 'letter_of(1, "apple")',
+               'length("apple")', '"apple" contains "a"', '7 % 3', 'round(2.5)', 'abs(-5)', 'floor(2.7)', 'ceiling(2.1)',
+               'sqrt(16)', 'sin(30)', 'cos(60)', 'tan(45)', 'asin(0.5)', 'acos(0.5)', 'atan(1)', 'ln(10)', 'log(100)',
+               'exp(1)', '10 ^ 2']],
+  ['vars', [['set'], ['set', { op: '+=', value: '1' }], ['set', { op: '-=', value: '1' }],
+            ['set', { var: 'my_list', value: '["apple", "banana"]' }], 'add', 'remove', 'list_delete', 'list_delete_all',
+            'list_insert', 'list_replace', 'show_var', 'hide_var', 'show_list', 'hide_list'],
+           ['score', 'my_list', 'my_list[1]', 'position_of("apple", my_list)', 'length(my_list)', 'my_list contains "apple"',
+            'random from my_list']],
+  ['funcs', ['define', 'define_fast', 'line', 'return'], []],
+  ['pen', ['erase_all', 'stamp', 'pen_down', 'pen_up', 'pen_color', 'change_pen_param', 'set_pen_param', 'change_pen_size', 'pen_size'], []],
+  ['music', ['play_drum', 'rest', 'play_note', 'set_instrument', 'set_tempo', 'change_tempo'], ['tempo']],
+  ['speech', ['speak', 'set_voice', 'set_language'], []],
+  ['other', ['note'], []],
+];
+
+const SOUND_NAMES = ['pop', 'beep', 'boing', 'coin', 'laser', 'jump', 'whoosh', 'explosion', 'chime', 'click', 'zap', 'meow', 'win', 'lose'];
+const DRUM_NAMES = ['Snare drum', 'Bass drum', 'Side stick', 'Crash cymbal', 'Open hi-hat', 'Closed hi-hat', 'Tambourine',
+  'Hand clap', 'Claves', 'Wood block', 'Cowbell', 'Triangle', 'Bongo', 'Conga', 'Cabasa', 'Guiro', 'Vibraslap', 'Cuica'];
+const INSTRUMENT_NAMES = ['Piano', 'Electric piano', 'Organ', 'Guitar', 'Electric guitar', 'Bass', 'Pizzicato', 'Cello',
+  'Trombone', 'Clarinet', 'Saxophone', 'Flute', 'Wooden flute', 'Bassoon', 'Choir', 'Vibraphone', 'Music box',
+  'Steel drum', 'Marimba', 'Synth lead', 'Synth pad'];
+const quoted = (t) => '"' + t + '"';
+const OPTION_LISTS = {
+  sprites: () => project.sprites.map((s) => quoted(s.name)),
+  places: () => ['random', 'mouse', ...OPTION_LISTS.sprites()],
+  targets: () => ['mouse', ...OPTION_LISTS.sprites()],
+  clonables: () => ['myself', ...OPTION_LISTS.sprites()],
+  keys: () => ['space', 'left', 'right', 'up', 'down', 'enter', 'any', ...'abcdefghijklmnopqrstuvwxyz0123456789'].map(quoted),
+  sounds: () => SOUND_NAMES.map(quoted),
+  drums: () => DRUM_NAMES.map((n, i) => `${i + 1}=${n}`),
+  instruments: () => INSTRUMENT_NAMES.map((n, i) => `${i + 1}=${n}`),
+  notes: () => ['48=Low C', '55=Low G', '60=Middle C', '62=D', '64=E', '65=F', '67=G', '69=A', '71=B', '72=High C', '84=Very high C'],
+  voices: () => ['alto', 'tenor', 'squeak', 'giant', 'kitten'].map(quoted),
+  languages: () => ['English', 'Spanish', 'French', 'German', 'Italian', 'Portuguese', 'Dutch', 'Japanese', 'Chinese',
+    'Korean', 'Hindi', 'Arabic', 'Russian', 'Turkish', 'Polish'].map(quoted),
+  colors: () => ['white', 'black', 'red', 'orange', 'gold', 'yellow', 'lime', 'green', 'skyblue', 'lightblue', 'blue',
+    'midnightblue', 'purple', 'pink', 'brown', 'gray'].map(quoted),
+  emoji: () => [...Object.keys(project.pictures || {}), '🐱', '😺', '🐶', '🐭', '🐸', '🦊', '🚀', '⭐', '⚽', '👻', 'turtle'].map(quoted),
+  rotation: () => ['left-right', "don't rotate", 'all around'].map(quoted),
+  drag: () => ['draggable', 'not draggable'].map(quoted),
+  messages: () => {
+    const found = new Set(['"start"']);
+    const scan = (list) => (list || []).forEach((b) => {
+      if (b.f && b.f.msg && b.f.msg.trim()) found.add(b.f.msg.trim());
+      scan(b.body); scan(b.else);
+    });
+    keys().forEach((k) => scan(target(k).blocks));
+    return [...found];
+  },
+};
+
+// Costumes for sprites. The turtle is drawn by the studio; the rest are emoji.
+const COSTUMES = [['🐢', 'Turtle', null], ['🐱', 'Cat'], ['🐶', 'Dog'], ['🐭', 'Mouse'], ['🐰', 'Bunny'], ['🦊', 'Fox'],
+  ['🐻', 'Bear'], ['🐼', 'Panda'], ['🐸', 'Frog'], ['🐵', 'Monkey'], ['🐔', 'Chicken'], ['🐧', 'Penguin'], ['🐦', 'Bird'],
+  ['🦋', 'Butterfly'], ['🐝', 'Bee'], ['🐞', 'Ladybug'], ['🐟', 'Fish'], ['🐙', 'Octopus'], ['🦈', 'Shark'], ['🐬', 'Dolphin'],
+  ['🦖', 'Dino'], ['🐉', 'Dragon'], ['🦄', 'Unicorn'], ['👻', 'Ghost'], ['👾', 'Alien'], ['🤖', 'Robot'], ['🧙', 'Wizard'],
+  ['🚀', 'Rocket'], ['🛸', 'UFO'], ['🚗', 'Car'], ['✈️', 'Plane'], ['⚽', 'Ball'], ['🏀', 'Basketball'], ['⭐', 'Star'],
+  ['❤️', 'Heart'], ['🍎', 'Apple'], ['🍕', 'Pizza'], ['🍩', 'Donut'], ['🍌', 'Banana'], ['💎', 'Gem'], ['🪙', 'Coin'],
+  ['🔥', 'Fire'], ['💣', 'Bomb'], ['🌵', 'Cactus'], ['🌳', 'Tree'], ['🏠', 'House'], ['🎁', 'Present'], ['🧱', 'Wall']];
+
+const STARTER = [
+  { type: 'say', f: { value: '"Let\'s draw a star!"' } },
+  { type: 'goto', f: { x: '-75', y: '25' } },
+  { type: 'pen_down' },
+  { type: 'repeat', f: { count: '5' }, body: [
+    { type: 'move', f: { steps: '150' } },
+    { type: 'turn', f: { way: 'right', deg: '144' } },
+    { type: 'wait', f: { secs: '0.3' } },
+  ] },
+  { type: 'say', f: { value: '"Ta-da!"' } },
+];
+
+// =====================================================================
+//  State
+//  A project is the Stage's code plus each sprite's code. "current" is
+//  the one shown in the editor: a sprite's number, or 'stage'.
+// =====================================================================
+
+const $ = (sel) => document.querySelector(sel);
+const programEl = $('#program'), workspace = $('#workspace'), codeEl = $('#code'), gutter = $('#gutter');
+const palette = $('#palette'), consoleEl = $('#console'), canvas = $('#stage');
+
+let project = null;
+let current = 0;
+let program = [];        // the blocks being edited (the same list as the current sprite's blocks)
+let mode = 'blocks';     // 'blocks' or 'type'
+let nextId = 1;
+let running = false;
+let runMaps = {};        // for each sprite: line number -> block id, for pointing at errors
+let errorLine = 0;
+let lastSlot = null;     // the white slot you typed in most recently
+let selectedId = null;   // the block you clicked on
+let clip = null;         // copied blocks
+let fileName = '';
+let runView = false;     // stage shows the running program (true) or where sprites start (false)
+let runStates = {};      // sprite id -> how it looks right now (clones get ids too)
+let layerOrder = [];     // sprite ids from back to front
+let runBg = 'white';
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+function toast(text) {
+  const t = $('#toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+async function post(url, data) {
+  try {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    return await r.json();
+  } catch (err) {
+    return { ok: false, error: "EZ Studio isn't running. Start it again with:  python studio.py" };
+  }
+}
+
+// ---- sprites and the stage ----
+
+function keys() { return ['stage', ...project.sprites.map((_, i) => i)]; }
+function target(key = current) { return key === 'stage' ? project.stage : project.sprites[key]; }
+function targetName(key = current) { return key === 'stage' ? 'the Stage' : project.sprites[key].name; }
+function targetIcon(key = current) {
+  if (key === 'stage') return '🖼️';
+  const costume = project.sprites[key].costume;
+  return isPicture(costume) ? '🎨' : (costume || '🐢');
+}
+
+// ---- costumes you drew ----
+const pictureImages = new Map();
+
+function isPicture(costume) {
+  return !!(costume && project && project.pictures && project.pictures[costume]);
+}
+
+function pictureImage(name) {
+  const pic = project.pictures[name];
+  let entry = pictureImages.get(name);
+  if (!entry || entry.src !== pic.data) {
+    const img = new Image();
+    img.onload = () => {
+      if (!pic.radius) { pic.radius = pictureRadius(img); saveSoon(); }
+      fxCache.clear();
+      requestDraw();
+    };
+    img.src = pic.data;
+    entry = { img, src: pic.data };
+    pictureImages.set(name, entry);
+  }
+  return entry.img.complete && entry.img.naturalWidth ? entry.img : null;
+}
+
+function costumeIcon(costume) {
+  if (isPicture(costume)) {
+    const img = el('img', 'pic');
+    img.src = project.pictures[costume].data;
+    img.alt = costume;
+    return img;
+  }
+  return el('span', 'icon', costume || '🐢');
+}
+
+function spriteRadius(s) {  // roughly how big a sprite is on the stage
+  const base = isPicture(s.costume) ? (project.pictures[s.costume].radius || 40) : 26;
+  return base * (s.size ?? 100) / 100;
+}
+
+function updateEditingIcon() {
+  $('#editingIcon').replaceChildren(current === 'stage' ? document.createTextNode('🖼️') : costumeIcon(target().costume));
+}
+function parseKey(text) { return text === 'stage' ? 'stage' : Number(text); }
+function validKey(key) {
+  if (key === 'stage') return 'stage';
+  if (typeof key === 'number' && project.sprites[key]) return key;
+  return project.sprites.length ? 0 : 'stage';
+}
+
+function syncCode() {
+  if (mode === 'type' && project) target().code = codeEl.value;
+}
+
+function showTarget() {
+  selectedId = null;
+  if (mode === 'blocks') {
+    program = target().blocks;
+    renderWorkspace();
+  } else {
+    codeEl.value = target().code || '';
+    errorLine = 0;
+    renderGutter();
+  }
+  updateEditingIcon();
+  $('#editingName').textContent = current === 'stage' ? 'the Stage' : target().name;
+  $('#editingNote').textContent = current === 'stage' ? '(runs first; its variables are shared by every sprite)' : '';
+  $('#emptyHint').innerHTML = current === 'stage'
+    ? 'The Stage\'s code runs first.<br>Use it for backdrops and for variables every sprite shares, like score.'
+    : 'Drag blocks here to give ' + escapeHTML(target().name) + ' some code<br>then press ▶ Run';
+  renderSprites();
+  renderInfo();
+  requestDraw();
+}
+
+function escapeHTML(text) { const d = el('div', null, text); return d.innerHTML; }
+
+function selectTarget(key) {
+  syncCode();
+  current = validKey(key);
+  showTarget();
+  saveSoon();
+}
+
+function setProject(p, key = 0) {
+  project = p;
+  current = validKey(key);
+  runView = false;
+  runMaps = {};
+  showTarget();
+  saveSoon();
+}
+
+function newSprite(name, costume = null, x = 0, y = 0, blocks = []) {
+  return { name, costume, x, y, blocks, code: '' };
+}
+
+function starterProject() {
+  return { stage: { blocks: [], code: '' }, sprites: [newSprite('Turtle', null, 0, 0, fromJSON(STARTER))], pictures: {} };
+}
+
+function emptyProject(code = '') {
+  return { stage: { blocks: [], code: '' }, sprites: [Object.assign(newSprite('Turtle'), { code })], pictures: {} };
+}
+
+function reviveProject(p) {
+  const stage = (p && p.stage) || {};
+  const pictures = {};  // name -> { data: the picture, radius: how big it is }
+  for (const [name, pic] of Object.entries((p && p.pictures) || {})) {
+    if (typeof pic === 'string') pictures[name] = { data: pic, radius: null };
+    else if (pic && pic.data) pictures[name] = { data: pic.data, radius: pic.radius || null };
+  }
+  return {
+    stage: { blocks: fromJSON(stage.blocks), code: stage.code || '' },
+    sprites: ((p && p.sprites) || []).map((s) => ({
+      name: String(s.name || 'Sprite'), costume: s.costume || null, x: Number(s.x) || 0, y: Number(s.y) || 0,
+      blocks: fromJSON(s.blocks), code: s.code || '' })),
+    pictures,
+  };
+}
+
+// =====================================================================
+//  Blocks: making, drawing, and turning into code
+// =====================================================================
+
+const templateCache = {};
+function template(t) {
+  if (templateCache[t]) return templateCache[t];
+  const parts = [], re = /\{(\w+)(?:([:~])([^}]*))?\}/g;
+  let last = 0, m;
+  while ((m = re.exec(t))) {
+    const text = t.slice(last, m.index).trim();
+    if (text) parts.push({ text });
+    parts.push({ slot: m[1], kind: m[2] || '', options: m[3] || '' });
+    last = re.lastIndex;
+  }
+  const tail = t.slice(last).trim();
+  if (tail) parts.push({ text: tail });
+  return (templateCache[t] = parts);
+}
+
+function optionList(spec) {
+  const out = [];
+  for (const raw of spec.split('|')) {
+    const items = raw.startsWith('@') ? OPTION_LISTS[raw.slice(1)]() : [raw];
+    for (const item of items) {
+      const cut = item.indexOf('=');
+      out.push(cut > 0 ? { value: item.slice(0, cut), label: item.slice(cut + 1) } : { value: item, label: item });
+    }
+  }
+  return out;
+}
+
+function newBlock(type, f) {
+  const spec = SPECS[type];
+  const b = { id: nextId++, type, f: Object.assign({}, spec.f || {}, f || {}) };
+  if (spec.body) b.body = [];
+  if (spec.else) b.else = [];
+  return b;
+}
+
+function fromJSON(list) {
+  return (list || []).filter((j) => j && SPECS[j.type]).map((j) => {
+    const b = newBlock(j.type, j.f);
+    if (b.body) b.body = fromJSON(j.body);
+    if (b.else) b.else = fromJSON(j.else);
+    return b;
+  });
+}
+
+function asJSON(blocks) { return JSON.parse(JSON.stringify(blocks)); }
+
+function sizeSlot(input) {
+  input.style.width = `calc(${Math.max(1, [...input.value].length) + 0.5}ch + 20px)`;
+}
+
+function makeSlot(b, part, inPalette) {
+  if (part.kind === ':') {
+    const s = el('select', 'slot');
+    for (const o of part.options.split('|')) s.appendChild(new Option(o, o));
+    if (![...s.options].some((o) => o.value === b.f[part.slot])) s.appendChild(new Option(b.f[part.slot], b.f[part.slot]));
+    s.value = b.f[part.slot];
+    if (inPalette) s.tabIndex = -1;
+    s.addEventListener('change', () => { b.f[part.slot] = s.value; changed(); });
+    return s;
+  }
+  const input = el('input', 'slot');
+  input.value = b.f[part.slot] ?? '';
+  input.spellcheck = false;
+  sizeSlot(input);
+  if (inPalette) {
+    input.readOnly = true;
+    input.tabIndex = -1;
+  } else {
+    input.addEventListener('input', () => { b.f[part.slot] = input.value; sizeSlot(input); changed(); });
+    input.addEventListener('focus', () => { lastSlot = input; });
+  }
+  if (part.kind !== '~') return input;
+  // A slot with a ▾ list of suggestions
+  const combo = el('span', 'combo');
+  const caret = el('button', 'caret', '▾');
+  caret.type = 'button';
+  caret.tabIndex = -1;
+  caret.title = 'Pick from a list';
+  caret.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const r = combo.getBoundingClientRect();
+    const items = optionList(part.options).map((o) => [o.label, o.label !== o.value ? o.value : '', () => setSlot(input, o.value)]);
+    showMenu($('#ctxMenu'), items, r.left, r.bottom + 4);
+  });
+  combo.append(input, caret);
+  return combo;
+}
+
+function renderBlock(b, list, index, inPalette = false) {
+  const spec = SPECS[b.type];
+  const blockEl = el('div', 'block' + (spec.body ? ' c-block' : '') + (spec.hat ? ' hat' : ''));
+  blockEl.style.setProperty('--c', CATS[spec.cat].color);
+  blockEl.dataset.id = b.id;
+  blockEl._block = b;
+  blockEl._list = list;
+  blockEl._index = index;
+  const row = el('div', 'row');
+  for (const part of template(spec.label)) {
+    row.appendChild(part.slot ? makeSlot(b, part, inPalette) : el('span', null, part.text));
+  }
+  blockEl.appendChild(row);
+  if (spec.body) {
+    blockEl.appendChild(renderInner(b.body, inPalette, 'inner'));
+    if (spec.else) {
+      blockEl.appendChild(el('div', 'else-row', 'else'));
+      blockEl.appendChild(renderInner(b.else, inPalette, 'inner else'));
+    }
+    blockEl.appendChild(el('div', 'foot'));
+  }
+  return blockEl;
+}
+
+function renderInner(list, inPalette, cls) {
+  const box = el('div', cls);
+  box._list = list;
+  list.forEach((child, i) => box.appendChild(renderBlock(child, list, i, inPalette)));
+  return box;
+}
+
+function renderWorkspace() {
+  programEl.replaceChildren(...program.map((b, i) => renderBlock(b, program, i)));
+  programEl._list = program;
+  $('#emptyHint').hidden = program.length > 0;
+  if (selectedId) {
+    const be = programEl.querySelector(`.block[data-id="${selectedId}"]`);
+    if (be) be.classList.add('selected'); else selectedId = null;
+  }
+}
+
+function fill(tpl, f) {
+  return tpl.replace(/\{(\w+)(?:[:~][^}]*)?\}/g, (_, k) => String(f[k] ?? '').trim());
+}
+
+function genBlock(b, depth, out, map, prefix = '') {
+  const spec = SPECS[b.type], pad = '    '.repeat(depth);
+  const head = fill(spec.code, b.f).replace(/\s+$/, '');
+  if (!spec.body) { out.push(pad + head); map.push(b.id); return; }
+  out.push(pad + prefix + head + ' {'); map.push(b.id);
+  b.body.forEach((c) => genBlock(c, depth + 1, out, map));
+  if (spec.else && b.else.length) {
+    const only = b.else.length === 1 && (b.else[0].type === 'if' || b.else[0].type === 'ifelse');
+    if (only) { genBlock(b.else[0], depth, out, map, '} else '); return; }  // else if ...
+    out.push(pad + '} else {'); map.push(b.id);
+    b.else.forEach((c) => genBlock(c, depth + 1, out, map));
+  }
+  out.push(pad + '}'); map.push(b.id);
+}
+
+function generate(list) {
+  const out = [], map = [];
+  list.forEach((b) => genBlock(b, 0, out, map));
+  return { code: out.join('\n') + (out.length ? '\n' : ''), map };
+}
+
+function codeOf(key) {
+  if (mode === 'blocks') return generate(target(key).blocks).code;
+  return key === current ? codeEl.value : (target(key).code || '');
+}
+
+// The whole project as one .ez file (with a sprite "..." { } part per sprite).
+function ezString(text) {
+  return '"' + String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\{/g, '\\{').replace(/\}/g, '\\}') + '"';
+}
+
+function projectFile() {
+  const stageCode = codeOf('stage').trim();
+  const sprites = project.sprites;
+  const pictures = Object.entries(project.pictures || {});
+  const plain = sprites.length === 1 && sprites[0].name === 'Turtle' && !sprites[0].costume && !sprites[0].x && !sprites[0].y;
+  if (!stageCode && plain && !pictures.length) return codeOf(0);
+  const parts = stageCode ? [stageCode] : [];
+  sprites.forEach((s, i) => {
+    let head = 'sprite ' + ezString(s.name);
+    if (s.costume) head += ' costume ' + ezString(s.costume);
+    if (s.x || s.y) head += ` at ${Math.round(s.x)}, ${Math.round(s.y)}`;
+    const body = codeOf(i).replace(/\s+$/, '');
+    const indented = body.split('\n').map((l) => (l.trim() ? '    ' + l : '')).join('\n');
+    parts.push(head + ' {\n' + (body ? indented + '\n' : '') + '}');
+  });
+  if (pictures.length) {  // your drawings go at the end of the file
+    parts.push('# Costumes drawn in EZ Studio\n' + pictures.map(([name, pic]) => `picture ${ezString(name)} "${pic.data}"`).join('\n'));
+  }
+  return parts.join('\n\n') + '\n';
+}
+
+// =====================================================================
+//  The palette on the left
+// =====================================================================
+
+function renderPalette() {
+  const list = $('#paletteList'), nav = $('#cats');
+  for (const [cat, items, chips] of PALETTE) {
+    const info = CATS[cat];
+    const h = el('h3', null, info.name);
+    list.appendChild(h);
+    for (const item of items) {
+      const [type, f] = Array.isArray(item) ? item : [item];
+      const be = renderBlock(newBlock(type, f), null, 0, true);
+      be.title = SPECS[type].tip || '';
+      list.appendChild(be);
+    }
+    if (chips.length) {
+      list.appendChild(el('p', 'hint', items.length ? 'Values (drop into a white slot):' : 'Drop these into a white slot, or click one to type it:'));
+      const wrap = el('div', 'chips');
+      for (const text of chips) {
+        const c = el('span', 'chip', text);
+        c.dataset.text = text;
+        c.style.background = info.color;
+        wrap.appendChild(c);
+      }
+      list.appendChild(wrap);
+    }
+    const btn = el('button'), dot = el('i');
+    dot.style.background = info.color;
+    btn.append(dot, info.name);
+    btn.addEventListener('click', () => h.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    nav.appendChild(btn);
+  }
+}
+
+// =====================================================================
+//  Dragging blocks
+// =====================================================================
+
+let drag = null;
+
+function insideMouth(node, blockEl) {
+  // True when pressing on the empty inside of a C-block (not on the block itself).
+  const inner = node.closest('.inner');
+  return !!inner && blockEl.contains(inner);
+}
+
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || drag) return;
+  const chip = e.target.closest('.chip');
+  const blockEl = e.target.closest('.block');
+  if (!chip && !blockEl) {
+    if (e.target.closest('#workspace')) selectBlock(null);
+    return;
+  }
+  const inPalette = !!e.target.closest('#paletteList');
+  if (!inPalette && !e.target.closest('#program')) return;
+  if (!inPalette && (e.target.closest('input, select, button') || insideMouth(e.target, blockEl))) {
+    if (insideMouth(e.target, blockEl)) selectBlock(null);
+    return;
+  }
+  e.preventDefault();
+  drag = { x0: e.clientX, y0: e.clientY, el: chip || blockEl, chip: !!chip, inPalette, started: false };
+});
+
+// Keep the cursor where it was when clicking palette items.
+palette.addEventListener('mousedown', (e) => { if (e.target.closest('.block, .chip')) e.preventDefault(); });
+
+document.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  if (!drag.started) {
+    if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < 5) return;
+    beginDrag();
+  }
+  moveDrag(e);
+});
+
+document.addEventListener('pointerup', (e) => {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  if (d.started) endDrag(d, e); else clickNoDrag(d);
+});
+
+document.addEventListener('pointercancel', () => {
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  if (d.started) endDrag(d, null, true);
+});
+
+function beginDrag() {
+  drag.started = true;
+  closeMenus();
+  const r = drag.el.getBoundingClientRect();
+  drag.dx = drag.x0 - r.left;
+  drag.dy = drag.y0 - r.top;
+  if (drag.chip) {
+    drag.ghost = drag.el.cloneNode(true);
+  } else if (drag.inPalette) {
+    const b = drag.el._block;
+    drag.block = newBlock(b.type, b.f);
+    drag.ghost = renderBlock(drag.block, null, 0);
+  } else {
+    drag.block = drag.el._block;
+    drag.origin = { list: drag.el._list, index: drag.el._index };
+    drag.el._list.splice(drag.el._index, 1);
+    drag.ghost = renderBlock(drag.block, null, 0);
+    renderWorkspace();
+    document.body.classList.add('dragging-block');
+  }
+  drag.ghost.classList.add('ghost');
+  drag.ghost.classList.remove('selected');
+  document.body.appendChild(drag.ghost);
+  document.body.classList.add('dragging');
+}
+
+function moveDrag(e) {
+  const gx = e.clientX - drag.dx, gy = e.clientY - drag.dy;
+  drag.ghost.style.left = gx + 'px';
+  drag.ghost.style.top = gy + 'px';
+  if (drag.chip) { markSlot(slotAt(e.clientX, e.clientY)); return; }
+  const tile = tileAt(e.clientX, e.clientY);
+  markTile(tile);
+  if (tile) {  // dropping on another sprite copies the block to it
+    drag.target = { copyTo: parseKey(tile.dataset.key) };
+    showDropLine(null);
+    return;
+  }
+  if (mode === 'type') { drag.target = null; return; }
+  autoScroll(e.clientY);
+  drag.target = findTarget(gx + 16, gy + 14);
+  showDropLine(drag.target);
+}
+
+function endDrag(d, e, cancelled = false) {
+  d.ghost.remove();
+  $('#dropLine').style.display = 'none';
+  document.body.classList.remove('dragging', 'dragging-block');
+  palette.classList.remove('trash-hot');
+  markTile(null);
+  if (d.chip) {
+    const slot = e && !cancelled ? slotAt(e.clientX, e.clientY) : null;
+    markSlot(null);
+    if (slot) setSlot(slot, d.el.dataset.text);
+    else if (e && !cancelled && mode === 'type' && overCode(e)) insertText(d.el.dataset.text);
+    return;
+  }
+  const t = cancelled ? null : d.target;
+  if (t && t.copyTo !== undefined) {
+    copyToTarget(t.copyTo, asJSON([d.block]));
+    if (d.origin) d.origin.list.splice(d.origin.index, 0, d.block);  // it's a copy: the original stays
+    if (mode === 'blocks') renderWorkspace();
+    return;
+  }
+  if (mode === 'type') {
+    if (e && !cancelled && overCode(e)) insertBlockCode(d.block);
+    return;
+  }
+  if (t && t.trash) {
+    if (d.block.id === selectedId) selectedId = null;  // dropped on the palette: deleted
+  } else if (t) {
+    t.list.splice(t.index, 0, d.block);
+  } else if (d.origin) {
+    d.origin.list.splice(d.origin.index, 0, d.block);  // dropped somewhere odd: put it back
+  }
+  renderWorkspace();
+  if (t && !t.trash) flashBlock(d.block.id);
+  changed();
+}
+
+function clickNoDrag(d) {
+  if (!d.inPalette) {  // clicking a block in your program selects it
+    selectBlock(d.el._block.id);
+    return;
+  }
+  if (d.chip) {
+    const text = d.el.dataset.text;
+    if (mode === 'type') insertText(text);
+    else if (lastSlot && document.contains(lastSlot)) insertIntoSlot(lastSlot, text);
+    else toast('Drag this onto a white slot in a block');
+    return;
+  }
+  const b = newBlock(d.el._block.type, d.el._block.f);
+  if (mode === 'type') { insertBlockCode(b); return; }
+  program.push(b);
+  renderWorkspace();
+  flashBlock(b.id);
+  workspace.scrollTop = workspace.scrollHeight;
+  changed();
+}
+
+function flashBlock(id) {
+  const be = programEl.querySelector(`.block[data-id="${id}"]`);
+  if (be) be.classList.add('flash');
+}
+
+function findTarget(px, py) {
+  const pal = palette.getBoundingClientRect();
+  if (px < pal.right) return { trash: true };
+  const ws = workspace.getBoundingClientRect();
+  if (px > ws.right || py < ws.top || py > ws.bottom) return null;
+  const hit = document.elementFromPoint(Math.max(px, ws.left + 4), py);
+  if (!hit || !workspace.contains(hit)) return gapIn(programEl, py);
+  const blockEl = hit.closest('.block');
+  const innerEl = hit.closest('.inner');
+  if (innerEl && (!blockEl || blockEl.contains(innerEl))) return gapIn(innerEl, py);
+  if (!blockEl) return gapIn(programEl, py);
+  const b = blockEl._block;
+  const elseRow = hit.closest('.else-row');
+  if (elseRow && elseRow.parentElement === blockEl) {
+    return { list: b.else, index: 0, box: blockEl.querySelector(':scope > .inner.else') };
+  }
+  const foot = hit.closest('.foot');
+  if (foot && foot.parentElement === blockEl) return after(blockEl);
+  const row = blockEl.querySelector(':scope > .row').getBoundingClientRect();
+  if (py < row.top + row.height / 2) return before(blockEl);
+  if (b.body) return { list: b.body, index: 0, box: blockEl.querySelector(':scope > .inner') };
+  return after(blockEl);
+}
+
+function before(blockEl) { return { list: blockEl._list, index: blockEl._index, box: blockEl.parentElement }; }
+function after(blockEl) { return { list: blockEl._list, index: blockEl._index + 1, box: blockEl.parentElement }; }
+
+function gapIn(box, py) {
+  const kids = [...box.children].filter((c) => c.classList.contains('block'));
+  let index = kids.length;
+  for (let i = 0; i < kids.length; i++) {
+    const r = kids[i].getBoundingClientRect();
+    if (py < r.top + r.height / 2) { index = i; break; }
+  }
+  return { list: box._list, index, box };
+}
+
+function showDropLine(t) {
+  const line = $('#dropLine');
+  palette.classList.toggle('trash-hot', !!(t && t.trash));
+  if (!t || t.trash || !t.box) { line.style.display = 'none'; return; }
+  const kids = [...t.box.children].filter((c) => c.classList.contains('block'));
+  const br = t.box.getBoundingClientRect();
+  let y;
+  if (t.index < kids.length) y = kids[t.index].getBoundingClientRect().top - 3;
+  else if (kids.length) y = kids[kids.length - 1].getBoundingClientRect().bottom;
+  else y = br.top + 4;
+  line.style.display = 'block';
+  line.style.left = (br.left + 6) + 'px';
+  line.style.top = y + 'px';
+}
+
+function autoScroll(y) {
+  const r = workspace.getBoundingClientRect();
+  if (y > r.bottom - 40) workspace.scrollTop += 14;
+  else if (y < r.top + 40) workspace.scrollTop -= 14;
+}
+
+function slotAt(x, y) {
+  const hit = document.elementFromPoint(x, y);
+  return hit && hit.closest('#program input.slot');
+}
+
+function tileAt(x, y) {
+  const hit = document.elementFromPoint(x, y);
+  const tile = hit && hit.closest('#spriteList .tile[data-key]');
+  return tile && parseKey(tile.dataset.key) !== current ? tile : null;
+}
+
+function markSlot(slot) {
+  document.querySelectorAll('.slot.hot').forEach((s) => s.classList.remove('hot'));
+  if (slot) slot.classList.add('hot');
+}
+
+function markTile(tile) {
+  document.querySelectorAll('.tile.drop').forEach((t) => t.classList.remove('drop'));
+  if (tile) tile.classList.add('drop');
+}
+
+function setSlot(slot, text) {
+  slot.value = text;
+  slot.dispatchEvent(new Event('input'));
+  lastSlot = slot;
+}
+
+function insertIntoSlot(slot, text) {
+  const s = slot.selectionStart ?? slot.value.length, e = slot.selectionEnd ?? s;
+  slot.value = slot.value.slice(0, s) + text + slot.value.slice(e);
+  slot.dispatchEvent(new Event('input'));
+  slot.focus();
+  slot.setSelectionRange(s + text.length, s + text.length);
+}
+
+function overCode(e) {
+  const r = $('#typePane').getBoundingClientRect();
+  return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+}
+
+// =====================================================================
+//  Selecting, copying and pasting blocks
+// =====================================================================
+
+function findBlock(list, id) {
+  for (let i = 0; i < list.length; i++) {
+    const b = list[i];
+    if (b.id === id) return { list, index: i, block: b };
+    for (const inner of [b.body, b.else]) {
+      const found = inner && findBlock(inner, id);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+function selectBlock(id) {
+  selectedId = id;
+  programEl.querySelectorAll('.block.selected').forEach((b) => b.classList.remove('selected'));
+  if (id == null) return;
+  const be = programEl.querySelector(`.block[data-id="${id}"]`);
+  if (be) be.classList.add('selected');
+  if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#program')) {
+    document.activeElement.blur();
+  }
+}
+
+function copySelected() {
+  const found = selectedId != null && findBlock(program, selectedId);
+  if (!found) return null;
+  clip = { blocks: asJSON([found.block]), code: generate([found.block]).code };
+  return clip;
+}
+
+function pasteBlocks(blocksJSON) {
+  const fresh = fromJSON(blocksJSON);
+  if (!fresh.length) return;
+  const found = selectedId != null && findBlock(program, selectedId);
+  if (found) found.list.splice(found.index + 1, 0, ...fresh);
+  else program.push(...fresh);
+  selectedId = fresh[fresh.length - 1].id;
+  renderWorkspace();
+  fresh.forEach((b) => flashBlock(b.id));
+  const be = programEl.querySelector(`.block[data-id="${selectedId}"]`);
+  if (be) be.scrollIntoView({ block: 'nearest' });
+  changed();
+}
+
+async function pasteText(text) {
+  if (clip && text && text.trim() === clip.code.trim()) return pasteBlocks(clip.blocks);
+  if (text && text.trim()) {
+    const res = await post('/to_blocks', { code: text });
+    if (res.ok && res.result.length) return pasteBlocks(res.result);
+  }
+  if (clip) return pasteBlocks(clip.blocks);
+  toast('Nothing to paste. Click a block, then press Ctrl+C to copy it.');
+}
+
+function deleteSelected() {
+  const found = selectedId != null && findBlock(program, selectedId);
+  if (!found) return;
+  found.list.splice(found.index, 1);
+  selectedId = null;
+  renderWorkspace();
+  changed();
+}
+
+function duplicateSelected() {
+  const c = copySelected();
+  if (c) pasteBlocks(c.blocks);
+}
+
+function copyToTarget(key, blocksJSON) {
+  const t = target(key);
+  if (mode === 'blocks') {
+    t.blocks.push(...fromJSON(blocksJSON));
+  } else {
+    const code = generate(fromJSON(blocksJSON)).code;
+    t.code = (t.code || '').replace(/\s+$/, '') + (t.code && t.code.trim() ? '\n' : '') + code;
+  }
+  toast(`Copied to ${key === 'stage' ? 'the Stage' : t.name}`);
+  saveSoon();
+}
+
+function editingBlocks(e) {
+  return mode === 'blocks' && !(e.target.closest && e.target.closest('input, textarea, select'));
+}
+
+function copyToClipboard(c) {
+  // Also put the block's code on the computer's clipboard, so you can paste it as text anywhere.
+  if (c && navigator.clipboard) navigator.clipboard.writeText(c.code).catch(() => {});
+}
+
+let pasteHandled = false;
+document.addEventListener('paste', (e) => {
+  if (!editingBlocks(e)) return;
+  pasteHandled = true;
+  e.preventDefault();
+  pasteText(e.clipboardData.getData('text/plain'));  // EZ code copied from anywhere becomes blocks
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeMenus(); selectBlock(null); return; }
+  if (!editingBlocks(e)) return;
+  const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (ctrl && k === 'v') {
+    pasteHandled = false;  // the paste event normally follows; if it doesn't, paste our own copy
+    setTimeout(() => { if (!pasteHandled) pasteText(''); }, 80);
+    return;
+  }
+  if (selectedId == null) return;
+  if (ctrl && (k === 'c' || k === 'x')) {
+    e.preventDefault();
+    const c = copySelected();
+    copyToClipboard(c);
+    if (k === 'x') { deleteSelected(); toast('Cut! Press Ctrl+V to paste it somewhere.'); }
+    else toast('Copied! Press Ctrl+V to paste.');
+  } else if (ctrl && k === 'd') {
+    e.preventDefault();
+    duplicateSelected();
+  } else if (e.key === 'Delete' || e.key === 'Backspace') {
+    e.preventDefault();
+    deleteSelected();
+  }
+});
+
+workspace.addEventListener('contextmenu', (e) => {
+  if (mode !== 'blocks') return;
+  e.preventDefault();
+  const be = e.target.closest('#program .block');
+  selectBlock(be && !insideMouth(e.target, be) ? be._block.id : null);
+  const items = [];
+  if (selectedId != null) {
+    items.push(['Duplicate', 'Ctrl+D', duplicateSelected]);
+    items.push(['Copy', 'Ctrl+C', () => { copyToClipboard(copySelected()); toast('Copied! Press Ctrl+V to paste.'); }]);
+    items.push(['Paste below', 'Ctrl+V', pasteFromMenu]);
+    items.push(['Delete', 'Del', deleteSelected]);
+    const others = keys().filter((k) => k !== current);
+    if (others.length) items.push('-');
+    for (const k of others.slice(0, 8)) {
+      items.push([`Copy to ${targetIcon(k)} ${k === 'stage' ? 'Stage' : target(k).name}`, '', () => {
+        const found = findBlock(program, selectedId);
+        if (found) copyToTarget(k, asJSON([found.block]));
+      }]);
+    }
+  } else {
+    items.push(['Paste', 'Ctrl+V', pasteFromMenu]);
+  }
+  showMenu($('#ctxMenu'), items, e.clientX, e.clientY);
+});
+
+async function pasteFromMenu() {
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch (err) { text = ''; }
+  pasteText(text);
+}
+
+function showMenu(menu, items, x, y) {
+  menu.replaceChildren();
+  for (const item of items) {
+    if (item === '-') { menu.appendChild(el('hr')); continue; }
+    const [label, shortcut, action] = item;
+    const b = el('button');
+    b.append(el('span', null, label), el('kbd', null, shortcut));
+    b.addEventListener('click', () => { menu.hidden = true; action(); });
+    menu.appendChild(b);
+  }
+  menu.hidden = false;
+  menu.style.left = Math.max(4, Math.min(x, innerWidth - menu.offsetWidth - 8)) + 'px';
+  menu.style.top = Math.max(4, Math.min(y, innerHeight - menu.offsetHeight - 8)) + 'px';
+}
+
+function closeMenus() {
+  for (const id of ['#ctxMenu', '#openMenu', '#picker']) $(id).hidden = true;
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#openMenu, #openBtn')) $('#openMenu').hidden = true;
+  if (!e.target.closest('#ctxMenu')) $('#ctxMenu').hidden = true;
+  if (!e.target.closest('#picker, .tile.add, .costumeBtn')) $('#picker').hidden = true;
+});
+
+// =====================================================================
+//  The sprite list under the stage
+// =====================================================================
+
+function renderSprites() {
+  const list = $('#spriteList');
+  list.replaceChildren();
+  const tile = (key) => {
+    const t = el('div', 'tile' + (key === current ? ' on' : '') + (key === 'stage' ? ' stage-tile' : ''));
+    t.dataset.key = key;
+    if (key === 'stage') {
+      const swatch = el('span', 'swatch');
+      swatch.style.background = runBg;
+      t.append(swatch, el('span', 'name', 'Stage'));
+      t.title = 'The Stage: code here runs first, and its variables are shared by every sprite';
+    } else {
+      t.append(costumeIcon(project.sprites[key].costume), el('span', 'name', project.sprites[key].name));
+      const del = el('button', 'del', '×');
+      del.title = 'Delete this sprite';
+      del.addEventListener('click', (ev) => { ev.stopPropagation(); deleteSprite(key); });
+      t.appendChild(del);
+    }
+    t.addEventListener('click', () => { if (key !== current) selectTarget(key); });
+    return t;
+  };
+  list.appendChild(tile('stage'));
+  project.sprites.forEach((_, i) => list.appendChild(tile(i)));
+  const add = el('button', 'tile add', '+ Sprite');
+  add.title = 'Add a sprite';
+  add.addEventListener('click', (e) => openPicker(e.currentTarget, 'Pick a new sprite', addSprite));
+  list.appendChild(add);
+}
+
+function renderInfo() {
+  const box = $('#spriteInfo');
+  box.replaceChildren();
+  if (current === 'stage') {
+    box.append(el('span', null, 'Click a sprite below to edit its code, or drag sprites around on the stage.'));
+    return;
+  }
+  const s = target();
+  const name = el('input', 'nm');
+  name.value = s.name;
+  name.title = "The sprite's name";
+  name.addEventListener('change', () => renameSprite(current, name.value));
+  name.addEventListener('keydown', (e) => { if (e.key === 'Enter') name.blur(); });
+  const num = (value, onChange) => {
+    const input = el('input');
+    input.type = 'number';
+    input.value = Math.round(value);
+    input.addEventListener('input', () => { const v = Number(input.value); if (input.value !== '' && Number.isFinite(v)) onChange(v); });
+    return input;
+  };
+  const x = num(s.x, (v) => { s.x = clamp(v, -240, 240); spritesMoved(); });
+  const y = num(s.y, (v) => { s.y = clamp(v, -180, 180); spritesMoved(); });
+  const wear = (c) => {
+    s.costume = c;
+    spritesMoved();
+    renderSprites();
+    renderInfo();
+    updateEditingIcon();
+  };
+  const costume = el('button', 'costumeBtn');
+  costume.appendChild(costumeIcon(s.costume));
+  costume.title = 'Change costume';
+  costume.addEventListener('click', (e) => openPicker(e.currentTarget, 'Pick a costume', wear));
+  const brush = el('button', 'costumeBtn', '🖌️');
+  brush.title = isPicture(s.costume) ? 'Change your drawing' : 'Draw this costume yourself';
+  brush.addEventListener('click', () => {
+    if (isPicture(s.costume)) openPaint({ edit: s.costume, onDone: wear });
+    else openPaint({ startFrom: s.costume, onDone: wear });  // start from how it looks now
+  });
+  box.append(el('span', null, 'Name'), name, el('span', null, 'x'), x, el('span', null, 'y'), y, costume, brush);
+}
+
+function spritesMoved() {
+  runView = false;
+  requestDraw();
+  saveSoon();
+}
+
+function renameSprite(i, raw) {
+  const s = project.sprites[i];
+  const name = raw.replace(/[^\p{L}\p{N}_ \-]/gu, '').trim().slice(0, 30);
+  if (!name) { toast('A sprite needs a name made of letters or numbers'); renderInfo(); return; }
+  if (name.toLowerCase() === 'stage' || project.sprites.some((o, j) => j !== i && o.name.toLowerCase() === name.toLowerCase())) {
+    toast(`There's already something called ${name}`);
+    renderInfo();
+    return;
+  }
+  s.name = name;
+  renderSprites();
+  renderInfo();
+  $('#editingName').textContent = name;
+  saveSoon();
+}
+
+function uniqueName(base) {
+  const taken = new Set(project.sprites.map((s) => s.name.toLowerCase()));
+  let name = base, n = 2;
+  while (taken.has(name.toLowerCase())) name = base + n++;
+  return name;
+}
+
+function addSprite(costume, label) {
+  const s = newSprite(uniqueName(label || 'Sprite'), costume,
+    Math.round(Math.random() * 300 - 150), Math.round(Math.random() * 200 - 100));
+  project.sprites.push(s);
+  runView = false;
+  selectTarget(project.sprites.length - 1);
+  toast(`Added ${s.name}! Drag blocks in to give it some code.`);
+}
+
+function deleteSprite(i) {
+  const s = project.sprites[i];
+  if (!confirm(`Delete the sprite "${s.name}" and all its code?`)) return;
+  syncCode();
+  project.sprites.splice(i, 1);
+  runView = false;
+  runMaps = {};
+  if (current === i) current = project.sprites.length ? Math.max(0, i - 1) : 'stage';
+  else if (typeof current === 'number' && current > i) current -= 1;
+  showTarget();
+  saveSoon();
+}
+
+function openPicker(anchor, title, onPick) {
+  const box = $('#picker');
+  box.replaceChildren(el('h4', null, title));
+  const draw = el('button', 'draw-own', '🖌️ Draw your own');
+  draw.addEventListener('click', () => { box.hidden = true; openPaint({ onDone: (name) => onPick(name, 'Sprite') }); });
+  box.appendChild(draw);
+  const drawings = Object.keys(project.pictures || {});
+  if (drawings.length) {
+    box.appendChild(el('h4', null, 'Your drawings'));
+    const mine = el('div', 'grid');
+    for (const name of drawings) {
+      const b = el('button');
+      b.title = name;
+      b.appendChild(costumeIcon(name));
+      b.addEventListener('click', () => { box.hidden = true; onPick(name, name); });
+      mine.appendChild(b);
+    }
+    box.appendChild(mine);
+    box.appendChild(el('h4', null, 'Emoji'));
+  }
+  const grid = el('div', 'grid');
+  for (const [emoji, label, costume] of COSTUMES) {
+    const b = el('button', null, emoji);
+    b.title = label;
+    b.addEventListener('click', () => { box.hidden = true; onPick(costume === undefined ? emoji : costume, label); });
+    grid.appendChild(b);
+  }
+  box.appendChild(grid);
+  box.hidden = false;
+  const r = anchor.getBoundingClientRect(), w = box.offsetWidth, h = box.offsetHeight;
+  box.style.left = clamp(r.left, 8, innerWidth - w - 8) + 'px';
+  box.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : Math.min(r.bottom + 8, innerHeight - h - 8)) + 'px';
+}
+
+// =====================================================================
+//  Typing code
+// =====================================================================
+
+function insertText(text) {
+  codeEl.focus();
+  if (!document.execCommand('insertText', false, text)) {
+    codeEl.setRangeText(text, codeEl.selectionStart, codeEl.selectionEnd, 'end');
+  }
+  codeChanged();
+}
+
+function insertBlockCode(b) {
+  const v = codeEl.value, s = codeEl.selectionStart;
+  const lineStart = v.lastIndexOf('\n', s - 1) + 1;
+  const before = v.slice(lineStart, s);
+  const indent = before.match(/^\s*/)[0];
+  const lines = [];
+  genBlock(b, 0, lines, []);
+  const hasInside = !!SPECS[b.type].body;
+  if (hasInside) lines.splice(1, 0, '    ');
+  const text = lines.map((l, i) => (i ? indent : '') + l).join('\n');
+  const lead = before.trim() ? '\n' + indent : '';
+  insertText(lead + text + '\n' + indent);
+  if (hasInside) {  // put the cursor on the empty line inside the { }
+    const caret = s + lead.length + lines[0].length + 1 + indent.length + 4;
+    codeEl.setSelectionRange(caret, caret);
+  }
+}
+
+function renderGutter() {
+  const count = codeEl.value.split('\n').length;
+  let html = '';
+  for (let i = 1; i <= count; i++) html += `<div${i === errorLine ? ' class="err"' : ''}>${i}</div>`;
+  gutter.innerHTML = html;
+  gutter.scrollTop = codeEl.scrollTop;
+}
+
+function selectLine(line) {
+  const lines = codeEl.value.split('\n');
+  let start = 0;
+  for (let i = 0; i < line - 1 && i < lines.length; i++) start += lines[i].length + 1;
+  const end = start + (lines[line - 1] || '').length;
+  codeEl.focus();
+  codeEl.setSelectionRange(start, end);
+  codeEl.scrollTop = Math.max(0, (line - 4) * 22);
+}
+
+function codeChanged() {
+  if (errorLine) clearErrorMarks();
+  renderGutter();
+  saveSoon();
+}
+
+codeEl.addEventListener('input', codeChanged);
+codeEl.addEventListener('scroll', () => { gutter.scrollTop = codeEl.scrollTop; });
+codeEl.addEventListener('keydown', (e) => {
+  const v = codeEl.value, s = codeEl.selectionStart;
+  const lineStart = v.lastIndexOf('\n', s - 1) + 1;
+  const before = v.slice(lineStart, s);
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    insertText('    ');
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    let indent = before.match(/^\s*/)[0];
+    if (/\{\s*$/.test(before)) indent += '    ';
+    insertText('\n' + indent);
+  } else if (e.key === '}' && /^\s+$/.test(before) && before.length >= 4 && s === codeEl.selectionEnd) {
+    e.preventDefault();
+    codeEl.setSelectionRange(s - 4, s);
+    insertText('}');
+  }
+});
+
+// =====================================================================
+//  Switching between blocks and typing
+// =====================================================================
+
+async function setMode(next) {
+  if (next === mode) return;
+  if (next === 'type') {
+    for (const key of keys()) target(key).code = generate(target(key).blocks).code;
+    mode = 'type';
+    codeEl.value = target().code;
+  } else {
+    syncCode();
+    const all = keys();
+    const results = await Promise.all(all.map((k) => post('/to_blocks', { code: target(k).code || '' })));
+    const bad = results.findIndex((r) => !r.ok);
+    if (bad >= 0) {
+      showError(results[bad].error + (results[bad].line ? '\nFix this first, then switch to blocks again.' : ''),
+        results[bad].line, all[bad]);
+      return;
+    }
+    all.forEach((k, i) => { target(k).blocks = fromJSON(results[i].result); });
+    mode = 'blocks';
+  }
+  clearErrorMarks();
+  applyMode();
+  showTarget();
+  saveSoon();
+}
+
+function applyMode() {
+  $('#modeBlocks').classList.toggle('on', mode === 'blocks');
+  $('#modeType').classList.toggle('on', mode === 'type');
+  workspace.hidden = mode !== 'blocks';
+  $('#typePane').hidden = mode !== 'type';
+  $('#tips').textContent = mode === 'blocks'
+    ? 'Tip: click a block to select it, then Ctrl+C / Ctrl+V to copy and paste (or right-click it). '
+      + 'Drag a block onto a sprite under the stage to copy it there, or to the left to delete it.'
+    : 'Tip: click a block on the left and its code is typed for you. Switch back to blocks any time.';
+  if (mode === 'type') { renderGutter(); codeEl.focus(); }
+}
+
+$('#modeBlocks').addEventListener('click', () => setMode('blocks'));
+$('#modeType').addEventListener('click', () => setMode('type'));
+
+// =====================================================================
+//  Errors
+// =====================================================================
+
+function showError(message, line, key) {
+  if (key !== undefined && key !== null && key !== current && (key === 'stage' || project.sprites[key])) {
+    selectTarget(key);
+  }
+  clearErrorMarks();
+  const who = project.sprites.length > 1 || current === 'stage' ? `In ${targetName()}: ` : '';
+  let text = 'Oops! ' + who + message;
+  if (mode === 'blocks' && line) {
+    const map = runMaps[current];
+    const id = map && map[line - 1];
+    const be = id && programEl.querySelector(`.block[data-id="${id}"]`);
+    if (be) {
+      be.classList.add('error');
+      be.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      text += '\n(Look at the block with the red outline.)';
+    }
+  } else if (mode === 'type' && line) {
+    errorLine = line;
+    text = `Oops! ${who}Line ${line}: ${message}`;
+    renderGutter();
+    selectLine(line);
+  }
+  $('#errorText').textContent = text;
+  $('#errorBar').hidden = false;
+  log(text, 'err');
+}
+
+function clearErrorMarks() {
+  programEl.querySelectorAll('.block.error').forEach((b) => b.classList.remove('error'));
+  $('#errorBar').hidden = true;
+  if (errorLine) { errorLine = 0; renderGutter(); }
+}
+
+$('#errorClose').addEventListener('click', clearErrorMarks);
+
+// =====================================================================
+//  Running
+// =====================================================================
+
+async function run() {
+  syncCode();
+  clearErrorMarks();
+  closeMenus();
+  audioCtx();  // sounds are only allowed after a click, so get ready now
+  const payload = { stage: '', sprites: [], pictures: {} };
+  for (const [name, pic] of Object.entries(project.pictures || {})) payload.pictures[name] = pic.radius || 40;
+  runMaps = {};
+  for (const key of keys()) {
+    const t = target(key);
+    let code;
+    if (mode === 'blocks') { const g = generate(t.blocks); code = g.code; runMaps[key] = g.map; }
+    else code = t.code || '';
+    if (key === 'stage') payload.stage = code;
+    else payload.sprites.push({ name: t.name, costume: t.costume, x: t.x, y: t.y, code });
+  }
+  if (!payload.stage.trim() && payload.sprites.every((s) => !s.code.trim())) {
+    toast(mode === 'blocks' ? 'Drag some blocks in first!' : 'Type some code first!');
+    return;
+  }
+  const res = await post('/run', payload);
+  if (!res.ok) { setRunning(false, ''); showError(res.error, res.line, res.target); return; }
+  canvas.focus();  // so arrow keys go to the program
+}
+
+function setRunning(on, text) {
+  running = on;
+  $('#stopBtn').disabled = !on;
+  const s = $('#status');
+  s.className = on ? 'running' : '';
+  s.textContent = text ?? (on ? 'Running' : '');
+  requestDraw();
+}
+
+$('#runBtn').addEventListener('click', run);
+$('#stopBtn').addEventListener('click', () => { stopAllSounds(); post('/stop', {}); });
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); run(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+});
+
+function log(text, cls) {
+  const line = el('div', cls || null, text);
+  consoleEl.appendChild(line);
+  while (consoleEl.childElementCount > 400) consoleEl.firstChild.remove();
+  consoleEl.scrollTop = consoleEl.scrollHeight;
+}
+
+function connect() {
+  const events = new EventSource('/events');
+  events.onopen = () => { if ($('#status').textContent === 'Not connected') setRunning(false, ''); };
+  events.onmessage = (e) => handle(JSON.parse(e.data));
+  events.onerror = () => setRunning(false, 'Not connected');
+}
+
+function handle(ev) {
+  switch (ev.type) {
+    case 'reset':
+      consoleEl.replaceChildren();
+      clearPen();
+      renderMonitors([]);
+      $('#askBar').hidden = true;
+      runBg = 'white';
+      runStates = {};
+      for (const s of startStates()) runStates[s.id] = s;
+      layerOrder = Object.keys(runStates).map(Number);
+      runView = true;
+      setRunning(true);
+      paintSwatch();
+      break;
+    case 'sprite':
+      runStates[ev.id] = Object.assign(runStates[ev.id] || {}, ev.state, { id: ev.id });
+      for (const l of ev.lines) {
+        if (Array.isArray(l)) drawLine(l); else if (l.stamp) stamp(l.stamp);
+      }
+      requestDraw();
+      break;
+    case 'remove':
+      delete runStates[ev.id];
+      requestDraw();
+      break;
+    case 'layers':
+      layerOrder = ev.order;
+      requestDraw();
+      break;
+    case 'world':
+      runBg = ev.bg;
+      paintSwatch();
+      requestDraw();
+      break;
+    case 'say': {
+      const who = ev.who && project.sprites.length > 1 ? `${ev.who}: ` : '';
+      log(ev.think ? `${who}(thinks) ${ev.text}` : who + ev.text, ev.think ? 'think' : null);
+      break;
+    }
+    case 'clear':
+      consoleEl.replaceChildren();
+      break;
+    case 'erase':
+      clearPen();
+      requestDraw();
+      break;
+    case 'ask':
+      showAsk(ev.prompt, ev.who);
+      break;
+    case 'monitors':
+      renderMonitors(ev.items);
+      break;
+    case 'sound': playSound(ev); break;
+    case 'drum': playDrum(ev); break;
+    case 'note': playNote(ev); break;
+    case 'stop_sounds': stopAllSounds(); break;
+    case 'query': handleQuery(ev); break;
+    case 'mic': startMic(); break;
+    case 'status':
+      if (running) setRunning(true, ev.text === 'Running' ? 'Running' : 'Waiting for keys & clicks');
+      break;
+    case 'done':
+      $('#askBar').hidden = true;
+      if (ev.stopped) stopAllSounds();
+      if (ev.error) { setRunning(false, ''); showError(ev.error, ev.line, ev.target); }
+      else setRunning(false, ev.stopped ? 'Stopped' : 'Finished');
+      break;
+  }
+}
+
+function paintSwatch() {
+  const swatch = document.querySelector('.stage-tile .swatch');
+  if (swatch) swatch.style.background = runBg;
+}
+
+function showAsk(prompt, who) {
+  if (prompt) log(who && project.sprites.length > 1 ? `${who} asks: ${prompt}` : prompt, 'ask');
+  $('#askPrompt').textContent = prompt || 'Your answer:';
+  $('#askBar').hidden = false;
+  const input = $('#askInput');
+  input.value = '';
+  input.focus();
+}
+
+$('#askBar').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('#askInput').value;
+  $('#askBar').hidden = true;
+  log(text, 'answer');
+  post('/answer', { text });
+  canvas.focus();
+});
+
+function renderMonitors(items) {
+  const box = $('#monitors');
+  box.replaceChildren();
+  for (const m of items) {
+    if (m.items) {
+      const panel = el('div', 'mon-list');
+      panel.appendChild(el('div', 't', m.label));
+      const ol = el('ol');
+      for (const item of m.items.slice(0, 8)) {
+        const li = el('li');
+        li.appendChild(el('span', null, item));
+        ol.appendChild(li);
+      }
+      panel.appendChild(ol);
+      panel.appendChild(el('div', 'n', `length ${m.items.length}`));
+      box.appendChild(panel);
+    } else {
+      const row = el('div', 'mon');
+      row.append(el('span', null, m.label), el('b', null, m.value));
+      box.appendChild(row);
+    }
+  }
+}
+
+// ---- keyboard, for key_pressed() and "when key pressed" ----
+const KEYS = { ' ': 'space', ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Enter: 'enter' };
+const held = new Set();
+function keyName(e) { return KEYS[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : null); }
+function typingSomewhere(e) { return e.target.closest && e.target.closest('input, textarea, select'); }
+
+document.addEventListener('keydown', (e) => {
+  if (typingSomewhere(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = keyName(e);
+  if (!k) return;
+  if (running && (k === 'space' || k === 'up' || k === 'down' || k === 'left' || k === 'right')) e.preventDefault();
+  if (held.has(k)) return;
+  held.add(k);
+  post('/key', { key: k, down: true });
+});
+document.addEventListener('keyup', (e) => {
+  const k = keyName(e);
+  if (!k || !held.has(k)) return;
+  held.delete(k);
+  post('/key', { key: k, down: false });
+});
+window.addEventListener('blur', () => { if (held.size) { held.clear(); post('/key', { clear: true }); } });
+
+// =====================================================================
+//  The stage
+// =====================================================================
+
+const ctx = canvas.getContext('2d');
+const penCanvas = document.createElement('canvas'), pctx = penCanvas.getContext('2d');
+const DPR = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+for (const c of [canvas, penCanvas]) { c.width = 480 * DPR; c.height = 360 * DPR; }
+const EMOJI_FONT = '"Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+let drawPending = false;
+
+function startStates() {
+  return project.sprites.map((s, i) => ({ id: i, x: s.x, y: s.y, dir: 90, visible: true, costume: s.costume, bubble: null,
+    think: false, name: s.name, size: 100, rotation: 'all around', effects: {}, draggable: false }));
+}
+
+function shownSprites() {
+  if (!runView) return startStates();
+  return layerOrder.map((id) => runStates[id]).filter(Boolean);
+}
+
+function requestDraw() {
+  if (drawPending) return;
+  drawPending = true;
+  requestAnimationFrame(draw);
+}
+
+function draw() {
+  drawPending = false;
+  if (!project) return;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.filter = 'none';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = runBg || '#ffffff';
+  ctx.fillRect(0, 0, 480, 360);
+  ctx.drawImage(penCanvas, 0, 0, 480, 360);
+  const states = shownSprites();
+  for (const s of states) if (s.visible) drawSpriteOn(ctx, s);
+  const chosen = states.find((s) => s.id === current);
+  if (!running && chosen && project.sprites.length > 1) {
+    ctx.save();
+    ctx.strokeStyle = '#4f46e5';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(240 + chosen.x, 180 - chosen.y, spriteRadius(chosen) + 4, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  for (const s of states) if (s.visible && s.bubble) drawBubble(s);  // bubbles on top
+}
+
+function drawLine([x1, y1, x2, y2, color, size]) {
+  pctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  pctx.strokeStyle = '#2563eb';
+  pctx.strokeStyle = color;
+  pctx.lineWidth = size;
+  pctx.lineCap = 'round';
+  pctx.beginPath();
+  pctx.moveTo(240 + x1, 180 - y1);
+  pctx.lineTo(240 + x2, 180 - y2);
+  pctx.stroke();
+}
+
+function stamp(state) {
+  pctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawSpriteOn(pctx, state);
+}
+
+function clearPen() {
+  pctx.setTransform(1, 0, 0, 1, 0, 0);
+  pctx.clearRect(0, 0, penCanvas.width, penCanvas.height);
+}
+
+function drawTurtle(c) {  // the turtle, drawn facing right, about 50 by 32
+  const dot = (x, y, r) => { c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill(); };
+  c.fillStyle = '#15803d';
+  for (const [lx, ly] of [[9, -13], [9, 13], [-9, -13], [-9, 13]]) {
+    c.beginPath(); c.ellipse(lx, ly, 5.5, 4, 0, 0, Math.PI * 2); c.fill();
+  }
+  c.beginPath(); c.moveTo(-14, -4); c.lineTo(-23, 0); c.lineTo(-14, 4); c.fill();
+  c.fillStyle = '#22c55e'; dot(19, 0, 7.5);
+  c.fillStyle = '#052e16'; dot(22, -3.2, 1.7); dot(22, 3.2, 1.7);
+  c.fillStyle = '#16a34a'; c.strokeStyle = '#14532d'; c.lineWidth = 2;
+  c.beginPath(); c.arc(0, 0, 15, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = '#4ade80';
+  c.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = Math.PI / 3 * i;
+    c[i ? 'lineTo' : 'moveTo'](Math.cos(a) * 7, Math.sin(a) * 7);
+  }
+  c.fill();
+}
+
+function drawCostume(c, costume, scale) {
+  if (isPicture(costume)) {  // a drawing: 120 by 120 steps at size 100%, centered on the sprite
+    const img = pictureImage(costume);
+    if (img) c.drawImage(img, -60 * scale, -60 * scale, 120 * scale, 120 * scale);
+    return;
+  }
+  if (costume) {
+    c.font = `${Math.round(42 * scale)}px ${EMOJI_FONT}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#0f172a';
+    c.fillText(costume, 0, 2 * scale);
+    return;
+  }
+  c.save();
+  c.scale(scale, scale);
+  drawTurtle(c);
+  c.restore();
+}
+
+function drawSpriteOn(c, s) {
+  const scale = (s.size ?? 100) / 100, fx = s.effects || {};
+  c.save();
+  c.translate(240 + s.x, 180 - s.y);
+  const style = s.rotation || 'all around';
+  if (style === 'all around') c.rotate(((s.dir ?? 90) - 90) * Math.PI / 180);
+  else if (style === 'left-right' && Math.sin((s.dir ?? 90) * Math.PI / 180) < 0) c.scale(-1, 1);
+  if (fx.ghost) c.globalAlpha = 1 - clamp(fx.ghost, 0, 100) / 100;
+  const filters = [];
+  if (fx.color) filters.push(`hue-rotate(${(fx.color * 1.8) % 360}deg)`);
+  if (fx.brightness) filters.push(`brightness(${1 + clamp(fx.brightness, -100, 100) / 100})`);
+  if (filters.length) c.filter = filters.join(' ');
+  if (fx.fisheye || fx.whirl || fx.pixelate || fx.mosaic) {
+    const img = effectImage(s, scale);
+    c.drawImage(img.canvas, -img.half, -img.half, img.half * 2, img.half * 2);
+  } else {
+    drawCostume(c, s.costume, scale);
+  }
+  c.restore();
+}
+
+// Fisheye, whirl, pixelate and mosaic change the picture's pixels, so they're
+// drawn on a small canvas first (and remembered, so it stays fast).
+const fxCache = new Map();
+function effectImage(s, scale) {
+  const fx = s.effects;
+  const key = [s.costume, scale, fx.fisheye || 0, fx.whirl || 0, fx.pixelate || 0, fx.mosaic || 0].join('|');
+  if (fxCache.has(key)) return fxCache.get(key);
+  const half = (isPicture(s.costume) ? 62 : 32) * scale;
+  const px = Math.max(8, Math.min(1024, Math.ceil(half * 2 * DPR)));
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = px;
+  const c = cv.getContext('2d', { willReadFrequently: true });
+  c.setTransform(px / (half * 2), 0, 0, px / (half * 2), px / 2, px / 2);
+  drawCostume(c, s.costume, scale);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  if (fx.mosaic) mosaic(cv, c, fx.mosaic);
+  if (fx.pixelate) pixelate(cv, c, fx.pixelate);
+  if (fx.fisheye || fx.whirl) warp(cv, c, fx.fisheye || 0, fx.whirl || 0);
+  const result = { canvas: cv, half };
+  if (fxCache.size > 300) fxCache.clear();
+  fxCache.set(key, result);
+  return result;
+}
+
+function copyCanvas(cv) {
+  const copy = document.createElement('canvas');
+  copy.width = cv.width;
+  copy.height = cv.height;
+  copy.getContext('2d').drawImage(cv, 0, 0);
+  return copy;
+}
+
+function mosaic(cv, c, amount) {
+  const n = clamp(Math.round((Math.abs(amount) + 10) / 10), 1, 16), copy = copyCanvas(cv), w = cv.width / n;
+  c.clearRect(0, 0, cv.width, cv.height);
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) c.drawImage(copy, i * w, j * w, w, w);
+}
+
+function pixelate(cv, c, amount) {
+  const block = Math.max(1, Math.round(Math.abs(amount) / 10 * DPR));
+  if (block < 2) return;
+  const small = document.createElement('canvas');
+  small.width = small.height = Math.max(1, Math.round(cv.width / block));
+  small.getContext('2d').drawImage(cv, 0, 0, small.width, small.height);
+  c.clearRect(0, 0, cv.width, cv.height);
+  c.imageSmoothingEnabled = false;
+  c.drawImage(small, 0, 0, cv.width, cv.height);
+}
+
+function warp(cv, c, fisheye, whirl) {
+  const w = cv.width, h = cv.height, src = c.getImageData(0, 0, w, h).data, out = c.createImageData(w, h);
+  const power = Math.max(0, (fisheye + 100) / 100), turn = -whirl * Math.PI / 180;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let u = (x + 0.5) / w - 0.5, v = (y + 0.5) / h - 0.5;
+      if (whirl) {
+        const d = Math.hypot(u, v);
+        if (d < 0.5) {
+          const f = 1 - d / 0.5, a = turn * f * f, cos = Math.cos(a), sin = Math.sin(a);
+          [u, v] = [cos * u - sin * v, sin * u + cos * v];
+        }
+      }
+      if (fisheye) {
+        const vx = u / 0.5, vy = v / 0.5, len = Math.hypot(vx, vy);
+        if (len > 0) {
+          const r = Math.pow(Math.min(len, 1), power) * Math.max(1, len);
+          u = vx / len * r * 0.5;
+          v = vy / len * r * 0.5;
+        }
+      }
+      const sx = Math.floor((u + 0.5) * w), sy = Math.floor((v + 0.5) * h);
+      if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
+      const i = (y * w + x) * 4, j = (sy * w + sx) * 4;
+      out.data[i] = src[j]; out.data[i + 1] = src[j + 1]; out.data[i + 2] = src[j + 2]; out.data[i + 3] = src[j + 3];
+    }
+  }
+  c.putImageData(out, 0, 0);
+}
+
+function wrapText(text, maxWidth) {
+  const words = text.split(/\s+/), lines = [];
+  let line = '';
+  for (const w of words) {
+    const test = line ? line + ' ' + w : w;
+    if (!line || ctx.measureText(test).width <= maxWidth) line = test;
+    else { lines.push(line); line = w; }
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, 7);
+}
+
+function drawBubble(s) {
+  ctx.save();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.font = '600 14px system-ui, "Segoe UI", sans-serif';
+  const lines = wrapText(String(s.bubble), 190);
+  const w = Math.min(300, Math.max(...lines.map((l) => ctx.measureText(l).width)) + 22);
+  const h = lines.length * 18 + 14;
+  const sx = 240 + s.x, sy = 180 - s.y, lift = spriteRadius(s) * 0.85 + 8;
+  const x = clamp(sx + 10, 4, 476 - w);
+  let y = sy - lift - h, below = false;
+  if (y < 4) { y = Math.min(sy + lift, 356 - h); below = true; }
+  ctx.fillStyle = 'white';
+  ctx.strokeStyle = '#94a3b8';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, s.think ? h / 2 : 12);
+  ctx.fill();
+  ctx.stroke();
+  const edge = below ? y : y + h;
+  if (s.think) {  // a thought bubble trails off in little circles
+    const dir = below ? -1 : 1;
+    for (const [t, r] of [[0.35, 5], [0.7, 3]]) {
+      ctx.beginPath();
+      ctx.arc(sx + 6 + (1 - t) * 10, edge + dir * (sy - dir * 16 - edge) * t, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else {
+    const tailX = clamp(sx + 4, x + 16, x + w - 16), tip = below ? sy + 16 : sy - 18;
+    ctx.beginPath();
+    ctx.moveTo(tailX - 7, edge);
+    ctx.lineTo(sx + 2, tip);
+    ctx.lineTo(tailX + 7, edge);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillRect(tailX - 6, below ? edge : edge - 2, 12, 3);  // hide the seam
+  }
+  ctx.fillStyle = s.think ? '#475569' : '#0f172a';
+  ctx.textBaseline = 'top';
+  lines.forEach((l, i) => ctx.fillText(l, x + 11, y + 8 + i * 18));
+  ctx.restore();
+}
+
+// ---- the mouse on the stage: clicks, dragging, and placing sprites ----
+let stageDrag = null, runDrag = null, mouseIsDown = false, mouseTimer = 0, pendingMouse = null;
+
+function stagePoint(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width * 480 - 240, y: 180 - (e.clientY - r.top) / r.height * 360 };
+}
+
+function sendMouse(p) {
+  pendingMouse = p;
+  if (mouseTimer) return;
+  mouseTimer = setTimeout(() => {
+    mouseTimer = 0;
+    if (pendingMouse) post('/mouse', { x: pendingMouse.x, y: pendingMouse.y });
+    pendingMouse = null;
+  }, 40);
+}
+
+function spriteAt(p) {
+  const states = shownSprites();
+  for (let i = states.length - 1; i >= 0; i--) {  // the front sprite first
+    const s = states[i];
+    if (s.visible && Math.hypot(s.x - p.x, s.y - p.y) < Math.max(10, spriteRadius(s))) return s;
+  }
+  return null;
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  const p = stagePoint(e), hit = spriteAt(p);
+  if (running) {
+    canvas.focus();
+    mouseIsDown = true;
+    post('/mouse', { x: p.x, y: p.y, down: true });
+    post('/click', { id: hit ? hit.id : 'stage' });
+    if (hit && hit.draggable) {
+      runDrag = { id: hit.id, dx: hit.x - p.x, dy: hit.y - p.y };
+      canvas.setPointerCapture(e.pointerId);
+    }
+    return;
+  }
+  if (hit && typeof hit.id === 'number' && project.sprites[hit.id]) {
+    e.preventDefault();
+    const s = project.sprites[hit.id];
+    s.x = Math.round(hit.x);
+    s.y = Math.round(hit.y);
+    stageDrag = { i: hit.id, dx: hit.x - p.x, dy: hit.y - p.y };
+    canvas.setPointerCapture(e.pointerId);
+    if (current !== hit.id) selectTarget(hit.id);
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  const p = stagePoint(e);
+  $('#coords').textContent = `x: ${Math.round(p.x)}  y: ${Math.round(p.y)}`;
+  if (running) sendMouse(p);
+  if (runDrag) {
+    const s = runStates[runDrag.id];
+    const x = clamp(p.x + runDrag.dx, -240, 240), y = clamp(p.y + runDrag.dy, -180, 180);
+    if (s) { s.x = x; s.y = y; requestDraw(); }
+    post('/drag', { id: runDrag.id, x, y });
+    return;
+  }
+  if (!stageDrag) return;
+  const s = project.sprites[stageDrag.i];
+  if (!s) return;
+  s.x = Math.round(clamp(p.x + stageDrag.dx, -240, 240));
+  s.y = Math.round(clamp(p.y + stageDrag.dy, -180, 180));
+  runView = false;
+  renderInfo();
+  requestDraw();
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (mouseIsDown) {
+    mouseIsDown = false;
+    const p = stagePoint(e);
+    post('/mouse', { x: clamp(p.x, -240, 240), y: clamp(p.y, -180, 180), down: false });
+  }
+  runDrag = null;
+  if (stageDrag) { stageDrag = null; saveSoon(); }
+});
+canvas.addEventListener('pointerleave', () => { if (!stageDrag && !runDrag) $('#coords').textContent = ''; });
+
+// =====================================================================
+//  Sound: every sound, drum and instrument is made up on the spot
+//  with the browser's Web Audio, so there are no sound files.
+// =====================================================================
+
+let audio = null, noiseBuffer = null;
+const liveSounds = new Set();
+
+function audioCtx() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  if (!audio) audio = new AC();
+  if (audio.state === 'suspended') audio.resume();
+  return audio;
+}
+
+function output(ev) {  // volume and left/right pan
+  const gain = audio.createGain();
+  gain.gain.value = clamp(ev.volume ?? 100, 0, 100) / 100;
+  if (audio.createStereoPanner) {
+    const pan = audio.createStereoPanner();
+    pan.pan.value = clamp(ev.pan || 0, -100, 100) / 100;
+    gain.connect(pan);
+    pan.connect(audio.destination);
+  } else {
+    gain.connect(audio.destination);
+  }
+  return gain;
+}
+
+function track(node) {
+  liveSounds.add(node);
+  node.onended = () => liveSounds.delete(node);
+}
+
+// One tone that fades in quickly and dies away, sliding from f0 to f1.
+function osc(out, t, type, f0, f1, dur, vol, attack = 0.005) {
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f0, t);
+  if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(1, f1), t + dur);
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g);
+  g.connect(out);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+  track(o);
+  return o;
+}
+
+// A burst of hiss through a filter (for drums, whooshes and explosions).
+function noise(out, t, dur, vol, type, f0, f1, q = 1) {
+  if (!noiseBuffer) {
+    noiseBuffer = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+    const d = noiseBuffer.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  const src = audio.createBufferSource(), filter = audio.createBiquadFilter(), g = audio.createGain();
+  src.buffer = noiseBuffer;
+  filter.type = type;
+  filter.Q.value = q;
+  filter.frequency.setValueAtTime(f0, t);
+  if (f1) filter.frequency.exponentialRampToValueAtTime(f1, t + dur);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(filter);
+  filter.connect(g);
+  g.connect(out);
+  src.start(t);
+  src.stop(t + dur + 0.02);
+  track(src);
+}
+
+const SOUND_MAKERS = {  // (output, start time, pitch rate)
+  pop: (o, t, r) => osc(o, t, 'sine', 600 * r, 120 * r, 0.12 / r, 0.5),
+  beep: (o, t, r) => osc(o, t, 'square', 880 * r, 880 * r, 0.25 / r, 0.15),
+  boing: (o, t, r) => {
+    const n = osc(o, t, 'sine', 150 * r, 150 * r, 0.55 / r, 0.45);
+    n.frequency.exponentialRampToValueAtTime(520 * r, t + 0.12 / r);
+    n.frequency.exponentialRampToValueAtTime(170 * r, t + 0.5 / r);
+  },
+  coin: (o, t, r) => { osc(o, t, 'square', 988 * r, 988 * r, 0.09 / r, 0.12); osc(o, t + 0.08 / r, 'square', 1319 * r, 1319 * r, 0.35 / r, 0.12); },
+  laser: (o, t, r) => osc(o, t, 'sawtooth', 1600 * r, 120 * r, 0.38 / r, 0.15),
+  jump: (o, t, r) => osc(o, t, 'square', 280 * r, 760 * r, 0.32 / r, 0.12),
+  whoosh: (o, t, r) => noise(o, t, 0.6 / r, 0.6, 'bandpass', 300 * r, 2500 * r, 2),
+  explosion: (o, t, r) => { noise(o, t, 1.0 / r, 0.9, 'lowpass', 1200 * r, 60 * r); osc(o, t, 'sine', 90 * r, 30 * r, 0.8 / r, 0.6); },
+  chime: (o, t, r) => [880, 1320, 1760].forEach((f, i) => osc(o, t, 'sine', f * r, f * r, 1.2 / r, 0.12 / (i + 1))),
+  click: (o, t, r) => noise(o, t, 0.05 / r, 0.6, 'highpass', 2000 * r),
+  zap: (o, t, r) => {
+    const n = osc(o, t, 'sawtooth', 900 * r, 300 * r, 0.3 / r, 0.12);
+    const lfo = audio.createOscillator(), depth = audio.createGain();
+    lfo.frequency.value = 40;
+    depth.gain.value = 200 * r;
+    lfo.connect(depth);
+    depth.connect(n.frequency);
+    lfo.start(t);
+    lfo.stop(t + 0.3 / r);
+  },
+  meow: (o, t, r) => {
+    const src = audio.createOscillator(), filter = audio.createBiquadFilter(), g = audio.createGain();
+    src.type = 'sawtooth';
+    src.frequency.setValueAtTime(480 * r, t);
+    src.frequency.linearRampToValueAtTime(820 * r, t + 0.25 / r);
+    src.frequency.linearRampToValueAtTime(560 * r, t + 0.65 / r);
+    filter.type = 'bandpass';
+    filter.Q.value = 4;
+    filter.frequency.setValueAtTime(900, t);
+    filter.frequency.linearRampToValueAtTime(1800, t + 0.3 / r);
+    filter.frequency.linearRampToValueAtTime(1000, t + 0.65 / r);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.6, t + 0.08 / r);
+    g.gain.setValueAtTime(0.6, t + 0.45 / r);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7 / r);
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(o);
+    src.start(t);
+    src.stop(t + 0.72 / r);
+    track(src);
+  },
+  win: (o, t, r) => [523, 659, 784, 1047].forEach((f, i) => osc(o, t + i * 0.12 / r, 'square', f * r, f * r, (i === 3 ? 0.45 : 0.14) / r, 0.1)),
+  lose: (o, t, r) => [392, 370, 349, 330].forEach((f, i) => osc(o, t + i * 0.22 / r, 'sawtooth', f * r, f * r * (i === 3 ? 0.94 : 1), (i === 3 ? 0.4 : 0.22) / r, 0.08)),
+};
+
+const DRUM_MAKERS = [
+  null,
+  (o, t, r) => { noise(o, t, 0.2, 0.6, 'highpass', 1500 * r); osc(o, t, 'triangle', 190 * r, 120 * r, 0.12, 0.4); },  // snare
+  (o, t, r) => osc(o, t, 'sine', 140 * r, 45 * r, 0.45, 0.9),                                                     // bass drum
+  (o, t, r) => { osc(o, t, 'square', 900 * r, 700 * r, 0.03, 0.2); noise(o, t, 0.04, 0.3, 'bandpass', 3000 * r); },   // side stick
+  (o, t, r) => noise(o, t, 1.6, 0.5, 'highpass', 4500 * r),                                                       // crash
+  (o, t, r) => noise(o, t, 0.45, 0.35, 'highpass', 7000 * r),                                                     // open hi-hat
+  (o, t, r) => noise(o, t, 0.06, 0.4, 'highpass', 7000 * r),                                                      // closed hi-hat
+  (o, t, r) => [0, 0.03, 0.06].forEach((d) => noise(o, t + d, 0.18, 0.25, 'bandpass', 6500 * r, null, 3)),        // tambourine
+  (o, t, r) => [0, 0.012, 0.024].forEach((d, i) => noise(o, t + d, i === 2 ? 0.2 : 0.02, 0.5, 'bandpass', 1400 * r, null, 1.5)), // clap
+  (o, t, r) => osc(o, t, 'sine', 2500 * r, 2500 * r, 0.07, 0.4),                                                 // claves
+  (o, t, r) => { osc(o, t, 'sine', 1000 * r, 900 * r, 0.1, 0.4); osc(o, t, 'triangle', 1600 * r, 1500 * r, 0.06, 0.2); }, // wood block
+  (o, t, r) => { osc(o, t, 'square', 560 * r, 560 * r, 0.3, 0.12); osc(o, t, 'square', 845 * r, 845 * r, 0.3, 0.12); },  // cowbell
+  (o, t, r) => { osc(o, t, 'sine', 4000 * r, 4000 * r, 1.2, 0.15); osc(o, t, 'sine', 6100 * r, 6100 * r, 0.9, 0.08); },  // triangle
+  (o, t, r) => osc(o, t, 'sine', 420 * r, 330 * r, 0.2, 0.6),                                                     // bongo
+  (o, t, r) => osc(o, t, 'sine', 260 * r, 210 * r, 0.3, 0.6),                                                     // conga
+  (o, t, r) => noise(o, t, 0.12, 0.4, 'highpass', 4000 * r),                                                      // cabasa
+  (o, t, r) => { for (let i = 0; i < 12; i++) noise(o, t + i * 0.025, 0.02, 0.4, 'bandpass', 3000 * r, null, 4); },  // guiro
+  (o, t, r) => { for (let i = 0; i < 20; i++) noise(o, t + i * 0.035, 0.03, 0.35 * (1 - i / 20) + 0.01, 'bandpass', 2200 * r, null, 6); }, // vibraslap
+  (o, t, r) => {                                                                                                   // cuica
+    const n = osc(o, t, 'sine', 600 * r, 600 * r, 0.32, 0.4);
+    n.frequency.linearRampToValueAtTime(950 * r, t + 0.12);
+    n.frequency.linearRampToValueAtTime(480 * r, t + 0.3);
+  },
+];
+
+// How each instrument sounds: wave shape, how fast it starts and fades, and extra tones.
+const INSTRUMENT_SOUNDS = [
+  null,
+  { wave: 'triangle', attack: 0.005, decay: 1.2, sustain: 0, partials: [[2, 0.3]] },        // piano
+  { wave: 'sine', attack: 0.005, decay: 1.5, sustain: 0, partials: [[4, 0.25]] },           // electric piano
+  { wave: 'sine', attack: 0.02, sustain: 0.8, partials: [[2, 0.5], [3, 0.3], [4, 0.2]] },    // organ
+  { wave: 'sawtooth', attack: 0.005, decay: 0.9, sustain: 0, filter: 3 },                   // guitar
+  { wave: 'square', attack: 0.005, decay: 2.5, sustain: 0.4, filter: 4 },                   // electric guitar
+  { wave: 'triangle', attack: 0.005, decay: 0.8, sustain: 0.2, octave: -1 },                // bass
+  { wave: 'triangle', attack: 0.002, decay: 0.25, sustain: 0 },                             // pizzicato
+  { wave: 'sawtooth', attack: 0.12, sustain: 0.8, filter: 3 },                              // cello
+  { wave: 'sawtooth', attack: 0.05, sustain: 0.8, filter: 2.5 },                            // trombone
+  { wave: 'square', attack: 0.04, sustain: 0.8, filter: 3 },                                // clarinet
+  { wave: 'sawtooth', attack: 0.04, sustain: 0.8, filter: 5 },                              // saxophone
+  { wave: 'sine', attack: 0.08, sustain: 0.9, breath: 0.08 },                               // flute
+  { wave: 'sine', attack: 0.06, sustain: 0.7, partials: [[2, 0.15]], breath: 0.05 },        // wooden flute
+  { wave: 'sawtooth', attack: 0.06, sustain: 0.8, filter: 2, octave: -1 },                  // bassoon
+  { wave: 'sawtooth', attack: 0.25, sustain: 0.8, filter: 2, detune: [-8, 8] },             // choir
+  { wave: 'sine', attack: 0.005, decay: 2.5, sustain: 0, tremolo: 6 },                      // vibraphone
+  { wave: 'sine', attack: 0.002, decay: 0.6, sustain: 0, partials: [[3, 0.3]], octave: 1 }, // music box
+  { wave: 'sine', attack: 0.005, decay: 1.2, sustain: 0, partials: [[2, 0.5], [3, 0.3]] },  // steel drum
+  { wave: 'sine', attack: 0.002, decay: 0.5, sustain: 0, partials: [[4, 0.3]] },            // marimba
+  { wave: 'sawtooth', attack: 0.01, sustain: 0.9 },                                         // synth lead
+  { wave: 'sawtooth', attack: 0.3, sustain: 0.8, filter: 2, detune: [-12, 12] },            // synth pad
+];
+
+function playSound(ev) {
+  if (!audioCtx() || !SOUND_MAKERS[ev.sound]) return;
+  SOUND_MAKERS[ev.sound](output(ev), audio.currentTime + 0.01, 2 ** ((ev.pitch || 0) / 120));
+}
+
+function playDrum(ev) {
+  if (!audioCtx() || !DRUM_MAKERS[ev.drum]) return;
+  DRUM_MAKERS[ev.drum](output(ev), audio.currentTime + 0.01, 2 ** ((ev.pitch || 0) / 120));
+}
+
+function playNote(ev) {
+  if (!audioCtx()) return;
+  const ins = INSTRUMENT_SOUNDS[ev.instrument] || INSTRUMENT_SOUNDS[1];
+  const out = output(ev), t = audio.currentTime + 0.01, dur = Math.max(0.05, ev.seconds);
+  const freq = 440 * 2 ** ((ev.note - 69 + 12 * (ins.octave || 0)) / 12) * 2 ** ((ev.pitch || 0) / 120);
+  const env = audio.createGain(), peak = 0.25, sustain = ins.sustain ?? 0.6;
+  env.connect(out);
+  env.gain.setValueAtTime(0.0001, t);
+  env.gain.exponentialRampToValueAtTime(peak, t + ins.attack);
+  // then settle down (plucked sounds fade away on their own), and let go when the note ends
+  env.gain.setTargetAtTime(Math.max(0.0001, peak * sustain), t + ins.attack, ins.decay ? ins.decay / 4 : 0.05);
+  env.gain.setTargetAtTime(0, t + Math.max(dur, ins.attack + 0.01), 0.03);
+  let into = env;
+  if (ins.filter) {
+    const f = audio.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = Math.min(18000, freq * ins.filter);
+    f.connect(env);
+    into = f;
+  }
+  if (ins.tremolo) {
+    const lfo = audio.createOscillator(), depth = audio.createGain();
+    lfo.frequency.value = ins.tremolo;
+    depth.gain.value = 0.3 * peak;
+    lfo.connect(depth);
+    depth.connect(env.gain);
+    lfo.start(t);
+    lfo.stop(t + dur + 0.2);
+  }
+  const voices = [[1, 1, 0]];
+  for (const [m, v] of ins.partials || []) voices.push([m, v, 0]);
+  for (const cents of ins.detune || []) voices.push([1, 0.8, cents]);
+  for (const [m, v, cents] of voices) {
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.type = ins.wave;
+    o.frequency.value = freq * m;
+    o.detune.value = cents;
+    g.gain.value = v;
+    o.connect(g);
+    g.connect(into);
+    o.start(t);
+    o.stop(t + dur + 0.2);
+    track(o);
+  }
+  if (ins.breath) noise(into, t, Math.min(dur, 0.3), ins.breath, 'bandpass', freq * 2, null, 1);
+}
+
+function stopAllSounds() {
+  for (const node of liveSounds) { try { node.stop(); } catch (err) { /* already done */ } }
+  liveSounds.clear();
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
+
+// ---- the microphone, for loudness ----
+let micStarted = false;
+async function startMic() {
+  if (micStarted) return;
+  micStarted = true;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const source = audioCtx().createMediaStreamSource(stream), analyser = audio.createAnalyser();
+    analyser.fftSize = 1024;
+    source.connect(analyser);
+    const buf = new Float32Array(analyser.fftSize);
+    setInterval(() => {
+      if (!running) return;
+      analyser.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (const v of buf) sum += v * v;
+      post('/loudness', { value: Math.min(100, Math.round(Math.sqrt(sum / buf.length) * 250)) });
+    }, 100);
+  } catch (err) {
+    post('/loudness', { value: -1 });
+    toast('Loudness needs the microphone. Allow it to use loudness.');
+  }
+}
+
+// =====================================================================
+//  Questions from the program that only the page can answer:
+//  colors on the screen, and speaking out loud.
+// =====================================================================
+
+function answerQuery(qid, result) { post('/query', { qid, result }); }
+
+function handleQuery(q) {
+  if (q.kind === 'speak') speak(q);
+  else answerQuery(q.qid, colorCheck(q));
+}
+
+function speak(q) {
+  if (!('speechSynthesis' in window)) { answerQuery(q.qid, true); return; }
+  const u = new SpeechSynthesisUtterance(q.text);
+  const [pitch, rate] = { alto: [1, 1], tenor: [0.6, 0.95], squeak: [2, 1.25], giant: [0.2, 0.8], kitten: [1.9, 1.1] }[q.voice] || [1, 1];
+  u.lang = q.language;
+  u.volume = clamp(q.volume, 0, 100) / 100;
+  u.pitch = pitch;
+  u.rate = rate;
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find((v) => v.lang === q.language) || voices.find((v) => v.lang.slice(0, 2) === q.language.slice(0, 2));
+  if (voice) u.voice = voice;
+  let answered = false;
+  const finish = () => { if (!answered) { answered = true; answerQuery(q.qid, true); } };
+  u.onend = finish;
+  u.onerror = finish;
+  speechSynthesis.speak(u);
+  setTimeout(finish, 4000 + q.text.length * 150);  // in case the browser never says it's done
+}
+
+const probe = document.createElement('canvas'), probeCtx = probe.getContext('2d', { willReadFrequently: true });
+const maskCanvas = document.createElement('canvas'), maskCtx = maskCanvas.getContext('2d', { willReadFrequently: true });
+probe.width = maskCanvas.width = 480;
+probe.height = maskCanvas.height = 360;
+
+function toRGB(text) {
+  probeCtx.fillStyle = '#010203';
+  probeCtx.fillStyle = String(text);
+  const v = probeCtx.fillStyle;
+  if (v === '#010203' && String(text).toLowerCase() !== '#010203') return null;  // not a color
+  if (v[0] === '#') return [1, 3, 5].map((i) => parseInt(v.slice(i, i + 2), 16));
+  const m = v.match(/[\d.]+/g);
+  return m ? m.slice(0, 3).map(Number) : null;
+}
+
+function near(data, i, c) {
+  return Math.abs(data[i] - c[0]) + Math.abs(data[i + 1] - c[1]) + Math.abs(data[i + 2] - c[2]) <= 60;
+}
+
+function colorCheck(q) {
+  const me = runStates[q.id];
+  if (!me || !me.visible) return false;
+  const want = toRGB(q.kind === 'touching_color' ? q.colors[0] : q.colors[1]);
+  const mine = q.kind === 'color_touching' ? toRGB(q.colors[0]) : null;
+  if (!want || (q.kind === 'color_touching' && !mine)) return false;
+  // Everything on the stage except this sprite...
+  probeCtx.setTransform(1, 0, 0, 1, 0, 0);
+  probeCtx.fillStyle = '#ffffff';
+  probeCtx.fillStyle = runBg;
+  probeCtx.fillRect(0, 0, 480, 360);
+  probeCtx.drawImage(penCanvas, 0, 0, 480, 360);
+  for (const s of shownSprites()) if (s.id !== q.id && s.visible) drawSpriteOn(probeCtx, s);
+  // ...and this sprite by itself.
+  maskCtx.setTransform(1, 0, 0, 1, 0, 0);
+  maskCtx.clearRect(0, 0, 480, 360);
+  drawSpriteOn(maskCtx, me);
+  const r = Math.ceil(Math.max(40 * (me.size ?? 100) / 100, spriteRadius(me) * 1.5)) + 4;
+  const x0 = clamp(Math.floor(240 + me.x - r), 0, 479), y0 = clamp(Math.floor(180 - me.y - r), 0, 359);
+  const x1 = clamp(Math.ceil(240 + me.x + r), 1, 480), y1 = clamp(Math.ceil(180 - me.y + r), 1, 360);
+  if (x1 <= x0 || y1 <= y0) return false;
+  const scene = probeCtx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+  const mask = maskCtx.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+  for (let i = 0; i < mask.length; i += 4) {
+    if (mask[i + 3] < 128) continue;            // not part of this sprite
+    if (mine && !near(mask, i, mine)) continue;  // not the sprite's color we're asking about
+    if (near(scene, i, want)) return true;
+  }
+  return false;
+}
+
+// =====================================================================
+//  Drawing your own costumes
+//  The drawing is 240 by 240 pixels, shown on the stage as 120 by 120
+//  steps at size 100%. Its middle is where the sprite turns around.
+// =====================================================================
+
+const PAINT_SIZE = 240;
+const PAINT_COLORS = ['#1e293b', '#ffffff', '#94a3b8', '#78350f', '#ef4444', '#f97316', '#facc15', '#84cc16',
+  '#22c55e', '#14b8a6', '#38bdf8', '#3b82f6', '#6366f1', '#a855f7', '#ec4899', '#fda4af'];
+const PAINT_TOOLS = [['pen', '✏️ Pen'], ['eraser', '🧽 Eraser'], ['fill', '🪣 Fill'], ['line', '📏 Line'],
+  ['rect', '⬛ Box'], ['ellipse', '⚫ Circle'], ['picker', '💧 Pick a color']];
+const paintCanvas = $('#paintCanvas'), pc = paintCanvas.getContext('2d', { willReadFrequently: true });
+const overlay = $('#paintOverlay'), oc = overlay.getContext('2d');
+const paint = { tool: 'pen', color: '#1e293b', size: 6, filled: false, undo: [], redo: [], editing: null, onDone: null,
+  down: false, start: null, last: null };
+
+function setupPaint() {
+  for (const [tool, label] of PAINT_TOOLS) {
+    const b = el('button', null, label);
+    b.dataset.tool = tool;
+    b.addEventListener('click', () => { paint.tool = tool; updatePaintUI(); });
+    $('#paintTools').appendChild(b);
+  }
+  for (const color of PAINT_COLORS) {
+    const b = el('button');
+    b.dataset.color = color;
+    b.style.background = color;
+    b.title = color;
+    b.addEventListener('click', () => setPaintColor(color));
+    $('#swatches').appendChild(b);
+  }
+  $('#paintColor').addEventListener('input', (e) => setPaintColor(e.target.value));
+  $('#paintSize').addEventListener('input', (e) => { paint.size = Number(e.target.value); updatePaintUI(); });
+  $('#paintFilled').addEventListener('change', (e) => { paint.filled = e.target.checked; });
+  $('#paintUndo').addEventListener('click', undoPaint);
+  $('#paintRedo').addEventListener('click', redoPaint);
+  $('#paintFlip').addEventListener('click', () => {
+    saveUndo();
+    const copy = copyCanvas(paintCanvas);
+    pc.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
+    pc.setTransform(-1, 0, 0, 1, PAINT_SIZE, 0);
+    pc.drawImage(copy, 0, 0);
+    pc.setTransform(1, 0, 0, 1, 0, 0);
+  });
+  $('#paintClear').addEventListener('click', () => { saveUndo(); pc.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE); });
+  $('#paintCancel').addEventListener('click', closePaint);
+  $('#paintDone').addEventListener('click', finishPaint);
+}
+
+function setPaintColor(color) {
+  paint.color = color;
+  $('#paintColor').value = color;
+  if (paint.tool === 'eraser' || paint.tool === 'picker') paint.tool = 'pen';
+  updatePaintUI();
+}
+
+function updatePaintUI() {
+  document.querySelectorAll('#paintTools button').forEach((b) => b.classList.toggle('on', b.dataset.tool === paint.tool));
+  document.querySelectorAll('#swatches button').forEach((b) => b.classList.toggle('on', b.dataset.color === paint.color));
+  $('#sizeLabel').textContent = paint.size;
+}
+
+function uniquePictureName(base = 'drawing') {
+  let name = base, n = 2;
+  while (project.pictures[name]) name = base + n++;
+  return name;
+}
+
+// edit: the name of a drawing to change. startFrom: a costume to start from (emoji, or null for the turtle).
+function openPaint({ edit = null, startFrom, onDone }) {
+  paint.editing = edit;
+  paint.onDone = onDone;
+  paint.undo = [];
+  paint.redo = [];
+  paint.down = false;
+  closeMenus();
+  pc.setTransform(1, 0, 0, 1, 0, 0);
+  pc.globalCompositeOperation = 'source-over';
+  pc.clearRect(0, 0, PAINT_SIZE, PAINT_SIZE);
+  if (edit) {
+    const img = pictureImage(edit);
+    if (img) pc.drawImage(img, 0, 0, PAINT_SIZE, PAINT_SIZE);
+  } else if (startFrom !== undefined) {
+    pc.setTransform(PAINT_SIZE / 120, 0, 0, PAINT_SIZE / 120, PAINT_SIZE / 2, PAINT_SIZE / 2);
+    drawCostume(pc, startFrom, 1);
+    pc.setTransform(1, 0, 0, 1, 0, 0);
+  }
+  $('#paintName').value = edit || uniquePictureName();
+  $('#paint').hidden = false;
+  drawOverlay();
+  updatePaintUI();
+}
+
+function closePaint() {
+  $('#paint').hidden = true;
+  paint.down = false;
+}
+
+function finishPaint() {
+  const name = $('#paintName').value.replace(/[^\p{L}\p{N}_ \-]/gu, '').trim().slice(0, 30);
+  if (!name) { toast('Give your drawing a name'); return; }
+  if (name !== paint.editing && project.pictures[name]) { toast(`There's already a drawing called ${name}`); return; }
+  const radius = pictureRadius(paintCanvas);
+  if (!radius) { toast('Draw something first!'); return; }
+  project.pictures[name] = { data: paintCanvas.toDataURL('image/png'), radius };
+  pictureImages.delete(name);
+  fxCache.clear();
+  closePaint();
+  const done = paint.onDone;
+  paint.onDone = null;
+  if (done) done(name);
+  renderSprites();
+  renderInfo();
+  updateEditingIcon();
+  requestDraw();
+  saveSoon();
+  toast(`Saved your drawing "${name}"`);
+}
+
+function pictureRadius(source) {  // how far the drawing reaches from its middle, in stage steps
+  const c = document.createElement('canvas');
+  c.width = c.height = PAINT_SIZE;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(source, 0, 0, PAINT_SIZE, PAINT_SIZE);
+  const d = g.getImageData(0, 0, PAINT_SIZE, PAINT_SIZE).data, mid = PAINT_SIZE / 2;
+  let far = 0, any = false;
+  for (let y = 0; y < PAINT_SIZE; y++) {
+    for (let x = 0; x < PAINT_SIZE; x++) {
+      if (d[(y * PAINT_SIZE + x) * 4 + 3] > 30) {
+        any = true;
+        far = Math.max(far, Math.hypot(x + 0.5 - mid, y + 0.5 - mid));
+      }
+    }
+  }
+  return any ? Math.max(6, Math.round(far / 2)) : 0;
+}
+
+function saveUndo() {
+  paint.undo.push(pc.getImageData(0, 0, PAINT_SIZE, PAINT_SIZE));
+  if (paint.undo.length > 40) paint.undo.shift();
+  paint.redo = [];
+}
+
+function undoPaint() {
+  if (!paint.undo.length) return;
+  paint.redo.push(pc.getImageData(0, 0, PAINT_SIZE, PAINT_SIZE));
+  pc.putImageData(paint.undo.pop(), 0, 0);
+}
+
+function redoPaint() {
+  if (!paint.redo.length) return;
+  paint.undo.push(pc.getImageData(0, 0, PAINT_SIZE, PAINT_SIZE));
+  pc.putImageData(paint.redo.pop(), 0, 0);
+}
+
+function paintPoint(e) {
+  const r = overlay.getBoundingClientRect();
+  return { x: (e.clientX - r.left) / r.width * PAINT_SIZE, y: (e.clientY - r.top) / r.height * PAINT_SIZE };
+}
+
+function brush(c) {
+  c.strokeStyle = c.fillStyle = paint.color;
+  c.lineWidth = paint.size;
+  c.lineCap = c.lineJoin = 'round';
+}
+
+function stroke(a, b) {
+  pc.save();
+  pc.globalCompositeOperation = paint.tool === 'eraser' ? 'destination-out' : 'source-over';
+  brush(pc);
+  pc.beginPath();
+  pc.moveTo(a.x, a.y);
+  pc.lineTo(b.x + 0.01, b.y);  // a tiny length, so a single click makes a dot
+  pc.stroke();
+  pc.restore();
+}
+
+function shape(c, tool, a, b) {
+  c.save();
+  brush(c);
+  if (tool === 'line') {
+    c.beginPath();
+    c.moveTo(a.x, a.y);
+    c.lineTo(b.x, b.y);
+    c.stroke();
+  } else if (tool === 'rect') {
+    const x = Math.min(a.x, b.x), y = Math.min(a.y, b.y), w = Math.abs(b.x - a.x), h = Math.abs(b.y - a.y);
+    if (paint.filled) c.fillRect(x, y, w, h); else c.strokeRect(x, y, w, h);
+  } else {
+    c.beginPath();
+    c.ellipse((a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2, 0, 0, Math.PI * 2);
+    if (paint.filled) c.fill(); else c.stroke();
+  }
+  c.restore();
+}
+
+function drawOverlay(preview) {
+  oc.setTransform(1, 0, 0, 1, 0, 0);
+  oc.clearRect(0, 0, overlay.width, overlay.height);
+  oc.setTransform(overlay.width / PAINT_SIZE, 0, 0, overlay.height / PAINT_SIZE, 0, 0);
+  const mid = PAINT_SIZE / 2;  // the + where the sprite turns around
+  oc.strokeStyle = 'rgba(79, 70, 229, .5)';
+  oc.lineWidth = 1;
+  oc.beginPath();
+  oc.moveTo(mid - 7, mid); oc.lineTo(mid + 7, mid);
+  oc.moveTo(mid, mid - 7); oc.lineTo(mid, mid + 7);
+  oc.stroke();
+  if (preview) shape(oc, paint.tool, preview.a, preview.b);
+}
+
+function hexOf(r, g, b) { return '#' + [r, g, b].map((v) => v.toString(16).padStart(2, '0')).join(''); }
+
+function pickColor(p) {
+  const d = pc.getImageData(Math.floor(p.x), Math.floor(p.y), 1, 1).data;
+  if (d[3] < 20) { toast('That spot is empty'); return; }
+  setPaintColor(hexOf(d[0], d[1], d[2]));
+}
+
+function floodFill(x, y) {
+  if (x < 0 || y < 0 || x >= PAINT_SIZE || y >= PAINT_SIZE) return;
+  const W = PAINT_SIZE, img = pc.getImageData(0, 0, W, W), d = img.data;
+  const fill = [1, 3, 5].map((i) => parseInt(paint.color.slice(i, i + 2), 16));
+  const start = (y * W + x) * 4, t = [d[start], d[start + 1], d[start + 2], d[start + 3]];
+  const same = (i) => Math.abs(d[i] - t[0]) + Math.abs(d[i + 1] - t[1]) + Math.abs(d[i + 2] - t[2]) + Math.abs(d[i + 3] - t[3]) <= 90;
+  const seen = new Uint8Array(W * W), stack = [y * W + x];
+  while (stack.length) {
+    const p = stack.pop();
+    if (seen[p]) continue;
+    seen[p] = 1;
+    const i = p * 4;
+    if (!same(i)) continue;
+    d[i] = fill[0]; d[i + 1] = fill[1]; d[i + 2] = fill[2]; d[i + 3] = 255;
+    const px = p % W, py = (p - px) / W;
+    if (px > 0) stack.push(p - 1);
+    if (px < W - 1) stack.push(p + 1);
+    if (py > 0) stack.push(p - W);
+    if (py < W - 1) stack.push(p + W);
+  }
+  pc.putImageData(img, 0, 0);
+}
+
+overlay.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const p = paintPoint(e);
+  if (paint.tool === 'picker') { pickColor(p); return; }
+  saveUndo();
+  if (paint.tool === 'fill') { floodFill(Math.floor(p.x), Math.floor(p.y)); return; }
+  overlay.setPointerCapture(e.pointerId);
+  paint.down = true;
+  paint.start = paint.last = p;
+  if (paint.tool === 'pen' || paint.tool === 'eraser') stroke(p, p);
+});
+
+overlay.addEventListener('pointermove', (e) => {
+  if (!paint.down) return;
+  const p = paintPoint(e);
+  if (paint.tool === 'pen' || paint.tool === 'eraser') {
+    stroke(paint.last, p);
+    paint.last = p;
+  } else {
+    drawOverlay({ a: paint.start, b: p });
+  }
+});
+
+overlay.addEventListener('pointerup', (e) => {
+  if (!paint.down) return;
+  paint.down = false;
+  if (paint.tool === 'line' || paint.tool === 'rect' || paint.tool === 'ellipse') {
+    shape(pc, paint.tool, paint.start, paintPoint(e));
+    drawOverlay();
+  }
+});
+
+// While drawing, keys belong to the drawing window (not to your program or your blocks).
+document.addEventListener('keydown', (e) => {
+  if ($('#paint').hidden) return;
+  const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (e.key === 'Escape') closePaint();
+  else if (ctrl && k === 'z' && !e.shiftKey) { e.preventDefault(); undoPaint(); }
+  else if (ctrl && (k === 'y' || (k === 'z' && e.shiftKey))) { e.preventDefault(); redoPaint(); }
+  else if (e.key === 'Enter' && e.target.id === 'paintName') finishPaint();
+  e.stopImmediatePropagation();
+}, true);
+document.addEventListener('paste', (e) => { if (!$('#paint').hidden) e.stopImmediatePropagation(); }, true);
+
+// =====================================================================
+//  New / Open / Save, and remembering your work
+// =====================================================================
+
+function setName(name) {
+  fileName = name || '';
+  $('#progName').textContent = fileName;
+  document.title = fileName ? `${fileName} - EZ Studio` : 'EZ Studio';
+}
+
+let saveTimer = 0;
+function saveSoon() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    syncCode();
+    localStorage.setItem('ezStudio2', JSON.stringify({ mode, name: fileName, current, project }));
+  }, 300);
+}
+
+function changed() {
+  programEl.querySelectorAll('.block.error').forEach((b) => b.classList.remove('error'));
+  saveSoon();
+}
+
+async function loadFile(code, name) {
+  clearErrorMarks();
+  setName(name);
+  const res = await post('/to_project', { code });
+  if (res.ok) {
+    setProject(reviveProject(res.result), 0);
+    return;
+  }
+  // The file has a mistake, so show it as typed code where you can fix it.
+  mode = 'type';
+  applyMode();
+  setProject(emptyProject(code), 0);
+  showError(res.error, res.line);
+}
+
+async function openFile(path) {
+  const res = await fetch('/file?path=' + encodeURIComponent(path)).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!res) { toast("Couldn't open " + path); return; }
+  await loadFile(res.code, res.name);
+}
+
+async function save() {
+  const name = prompt('Name your program:', fileName || 'my program');
+  if (!name) return;
+  syncCode();
+  const res = await post('/save', { name, code: projectFile() });
+  if (res.ok) { setName(res.name); toast('Saved as ' + res.path); }
+  else toast(res.error || "Couldn't save");
+}
+
+$('#saveBtn').addEventListener('click', save);
+
+$('#newBtn').addEventListener('click', () => {
+  if (!confirm('Start a new, empty program? (Save first if you want to keep this one.)')) return;
+  setName('');
+  clearErrorMarks();
+  clearPen();
+  runBg = 'white';
+  setProject(emptyProject(), 0);
+});
+
+$('#openBtn').addEventListener('click', async (e) => {
+  const button = e.currentTarget;  // read now: it's gone after the "await" below
+  const menu = $('#openMenu');
+  if (!menu.hidden) { menu.hidden = true; return; }
+  const groups = await fetch('/files').then((r) => r.json()).catch(() => null);
+  if (!groups) { toast("EZ Studio isn't running"); return; }
+  menu.replaceChildren();
+  for (const g of groups) {
+    menu.appendChild(el('h4', null, g.title));
+    if (!g.files.length) menu.appendChild(el('div', 'none', g.title === 'My programs' ? 'Nothing saved yet' : 'None'));
+    for (const f of g.files) {
+      const b = el('button', null, f.name);
+      b.addEventListener('click', () => { menu.hidden = true; openFile(f.path); });
+      menu.appendChild(b);
+    }
+  }
+  const r = button.getBoundingClientRect();
+  menu.style.left = r.left + 'px';
+  menu.style.top = (r.bottom + 6) + 'px';
+  menu.hidden = false;
+});
+
+// =====================================================================
+//  Start up
+// =====================================================================
+
+function savedWork() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('ezStudio2'));
+    if (saved && saved.project) return saved;
+    const old = JSON.parse(localStorage.getItem('ezStudio'));  // from before sprites existed
+    if (old) {
+      return { mode: old.mode, name: old.name, current: 0, project: { stage: { blocks: [], code: '' },
+        sprites: [{ name: 'Turtle', costume: null, x: 0, y: 0, blocks: old.blocks, code: old.code }] } };
+    }
+  } catch (err) { /* start fresh */ }
+  return null;
+}
+
+renderPalette();
+setupPaint();
+connect();
+(async function start() {
+  const saved = savedWork();
+  if (saved) {
+    mode = saved.mode === 'type' ? 'type' : 'blocks';
+    setName(saved.name);
+    applyMode();
+    setProject(reviveProject(saved.project), saved.current);
+  } else {
+    applyMode();
+    setProject(starterProject(), 0);
+  }
+  draw();
+  const open = new URLSearchParams(location.search).get('open');
+  if (open) {
+    history.replaceState(null, '', '/');
+    await openFile(open);
+  }
+})();
+</script>
+</body>
+</html>
